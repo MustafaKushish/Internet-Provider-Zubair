@@ -206,6 +206,19 @@ Der Windows-Installer ist eine Electron-Hülle (`desktop/`) um dieselbe Adresse.
 - **Serienversand bei Erinnerungen:** „إرسال متتالي“ geht die Liste Kunde für Kunde durch (Senden und weiter / Überspringen).
 - **Backup-Erinnerung:** Der Admin wird wöchentlich an eine JSON-Sicherung erinnert (zusätzlich zur 30-Tage-Sicherung von Cloudflare D1).
 
+## Bon drucken (Xprinter im Netzwerk)
+
+Der Beleg ist ein Thermo-Bon (80 oder 58 mm). Standard sind **2 Kopien**: «نسخة المشترك» für den Kunden und «نسخة المحل» für Sie.
+
+- **Windows-App (empfohlen):** druckt mit einem Klick, **ohne Druckfenster**. Im Bon-Fenster auf «الطابعة: … ضبط» tippen:
+  - **طابعة شبكة (IP):** IP-Adresse des Xprinters eintragen, Port 9100. Kein Treiber nötig. Der Bon wird als Bild gesendet
+    (Arabisch sauber) und nach jeder Kopie automatisch geschnitten. Die IP steht auf dem Selbsttest-Zettel: Drucker aus,
+    FEED gedrückt halten, einschalten. PC und Drucker müssen am selben Router hängen. Es sind nur lokale Adressen erlaubt (192.168.x.x, 10.x.x.x, 172.16-31.x.x).
+  - **طابعة ويندوز:** falls der Xprinter mit Treiber in Windows installiert ist; stumm auf den gewählten Drucker.
+  - Die Einstellung wird pro Gerät gespeichert. Für die Funktion braucht es die Windows-App ab Version 1.1.0 (neuer Installer aus den GitHub-Releases).
+- **Browser:** Browser erlauben kein Drucken ohne Fenster. Alle Kopien kommen in **einem** Druckfenster; dort den Xprinter wählen
+  und „Kopf- und Fußzeilen“ ausschalten. Mit Chrome/Edge-Start-Option `--kiosk-printing` druckt der Browser ohne Fenster auf den Standarddrucker.
+
 ## Der KI-Berater („المستشار الذكي“)
 
 Ein Reiter für Admin und Buchhalter: Er beantwortet Fragen zu Marketing, Preisen, Zuschlägen, Schulden und dazu,

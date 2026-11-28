@@ -61,6 +61,10 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Receipt = thermal bon (80/58 mm, never an A4 invoice): pure `utils/receipt.ts` (`buildReceipt` from the `PaymentRecord` first: amount,
   method, months, offer, `remainingBalanceAfter`; ads = running offers max 3 + referral line) + `ReceiptModal.tsx` (`ThermalReceipt`,
   `.thermal*` CSS in `index.css`, black on white only). Printing portals `.receipt-print` to body and sets `body.receipt-printing`.
+  Copies (default 2: customer/shop, `copyLabels`) and printer prefs per device in `utils/printer.ts`. Windows app prints without dialog via
+  `window.kashishDesktop` (`desktop/preload.js` → `desktop/print.js`): network mode renders each copy offscreen at 203 dpi and sends
+  ESC/POS raster + cut to IP:9100 (pure `desktop/escpos.js`, private IPv4 only, tested); windows mode = silent `webContents.print`.
+  Browser falls back to one print dialog for all copies.
 - `src/components/*Modal.tsx`, `SubscriberProfile.tsx`, `QuickSearch.tsx`, `Header.tsx` (tabs, mobile bottom nav).
 - `src/components/ui/` — `Dialogs.tsx` (`appConfirm`, `notify` instead of confirm/alert), `overlayExit.ts`, `CountUp`, `ViewLoader`,
   `BackButton` ("رجوع" in every dialog header), `backStack.ts` + `useEscapeKey` (Escape / phone back closes the top dialog;

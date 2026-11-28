@@ -1,7 +1,7 @@
 {
   "name": "awlad-kushish-desktop",
   "productName": "Awlad Kushish",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "شبكة أولاد كشيش - تطبيق ويندوز لإدارة المشتركين",
   "main": "main.js",
   "private": true,
@@ -19,7 +19,7 @@
     "productName": "Awlad Kushish",
     "artifactName": "AwladKushish-Setup-${version}.${ext}",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "offline.html", "build/icon.png"],
+    "files": ["main.js", "preload.js", "print.js", "escpos.js", "offline.html", "build/icon.png"],
     "win": { "target": ["nsis"], "icon": "build/icon.png" },
     "nsis": {
       "oneClick": false,

@@ -523,6 +523,7 @@ button.bg-indigo-600, button.bg-indigo-700 {
 .thermal-58 { width: 48mm; font-size: 8.5pt; padding: 3mm 1.5mm 2mm; }
 .thermal * { color: #000; }
 .thermal-center { text-align: center; }
+.thermal-copy { display: inline-block; margin-bottom: 1.5mm; padding: 0.3mm 2mm; border: 1.5px solid #000; border-radius: 1.5mm; font-size: 0.8em; font-weight: 900; }
 .thermal-logo {
   width: 11mm; height: 11mm; margin: 0 auto 1.5mm;
   border-radius: 50%; background: #000;
@@ -583,4 +584,5 @@ button.bg-indigo-600, button.bg-indigo-700 {
   body.receipt-printing .receipt-print { display: block !important; }
   body.receipt-printing { background: #fff !important; margin: 0; }
   .receipt-print .thermal { padding-top: 2mm; margin: 0 auto; }
+  .receipt-print .thermal + .thermal { break-before: page; }
 }
