@@ -65,6 +65,7 @@ import { Header, SubNav, TAB_ORDER } from './components/Header';
 import { useDeviceActions } from './hooks/useDeviceActions';
 import { canAccessTab, canUseAdvisor } from '../shared/access';
 import { AdvisorFab } from './components/AdvisorFab';
+import { PoweredBy } from './components/PoweredBy';
 import { ViewLoader } from './components/ui/ViewLoader';
 import { pushTabHistory, setTabBackHandler } from './components/ui/backStack';
 import { useUndo } from './hooks/useUndo';
@@ -1578,6 +1579,7 @@ export default function App() {
           {settings.ispName} (العراق - البصرة - قضاء الزبير) © {new Date().getFullYear()}
           {settings.contactPhone && <> • هاتف وواتساب:{' '}<span className="font-mono text-cyan-400 font-semibold" dir="ltr">{settings.contactPhone}</span></>}
         </p>
+        <PoweredBy className="mt-1.5" />
       </footer>
 
       {canUseAdvisor(currentUser.role) && (

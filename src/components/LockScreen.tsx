@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PoweredBy } from './PoweredBy';
 import { authApi, loginAndStore, setRemembered, setToken } from '../sync/api';
 import { StaffUser } from '../types/isp';
 import {
@@ -266,6 +267,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({
             <span>{busy ? 'جارٍ التحقق…' : needsSetup ? 'إنشاء حساب المدير والدخول' : 'تسجيل الدخول وفتح المنظومة'}</span>
           </button>
         </form>
+        <PoweredBy className="text-center mt-5" />
       </div>
     </div>
   );
