@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Loader2, Printer, Settings2, Wifi } from 'lucide-react';
 import { notify } from './ui/Dialogs';
 import { useEscapeKey } from './ui/useEscapeKey';
+import { DEVELOPER } from './PoweredBy';
 import { BackButton } from './ui/BackButton';
 import type { PaymentRecord, Subscriber, SystemSettings } from '../types/isp';
 import { todayStr } from '../utils/dates';
@@ -280,6 +281,7 @@ export const ThermalReceipt: React.FC<{ data: ReceiptData; settings: SystemSetti
       <div className="thermal-strong">شكراً لثقتكم بنا</div>
       <div>احتفظ بهذا الوصل لحين انتهاء الاشتراك</div>
     </div>
+    <div className="thermal-credit" dir="ltr">Powered by {DEVELOPER.name} · {DEVELOPER.host}</div>
     <div className="thermal-cut" aria-hidden="true">✂ - - - - - - - - - - - - - -</div>
   </div>
 );

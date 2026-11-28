@@ -573,6 +573,7 @@ button.bg-indigo-600, button.bg-indigo-700 {
 .thermal-58 .thermal-qr { width: 28mm; height: 28mm; }
 .thermal-card { font-size: 1.2em; font-weight: 900; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; margin: 0.5mm 0; white-space: nowrap; }
 .thermal-58 .thermal-card { font-size: 1.02em; letter-spacing: 0.02em; }
+.thermal-credit { margin-top: 1.5mm; text-align: center; font-size: 0.75em; font-weight: 700; letter-spacing: 0.02em; }
 .thermal-cut { margin-top: 3mm; text-align: center; font-size: 0.8em; letter-spacing: 0.1em; overflow: hidden; white-space: nowrap; }
 
 /* معاينة: ورقة بيضاء بظل وحافة ممزقة */
