@@ -25,7 +25,8 @@ export interface ReceiptData {
   number: string;
   date: string;
   time: string;
-  customer: { name: string; phone: string; username: string; tower: string };
+  /** بلا هاتف ولا اسم مستخدم: البون يبقى مع المشترك أو يُرمى (خصوصية) */
+  customer: { name: string; tower: string };
   purpose: string;
   plan: string;
   provider: string;
@@ -98,7 +99,7 @@ export function buildReceipt(
     number: payment?.receiptNumber || '—',
     date: payment?.date || opts.today,
     time: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-    customer: { name: sub.name, phone: sub.phone, username: sub.username, tower: sub.towerName || '' },
+    customer: { name: sub.name, tower: sub.towerName || '' },
     purpose: payment ? PURPOSE_LABEL[payment.paymentType] : 'تسديد اشتراك',
     plan: sub.planName,
     provider: payment?.provider || sub.upstreamProvider,

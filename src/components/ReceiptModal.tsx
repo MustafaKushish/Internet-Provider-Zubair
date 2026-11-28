@@ -227,8 +227,6 @@ export const ThermalReceipt: React.FC<{ data: ReceiptData; settings: SystemSetti
 
     <hr className="thermal-hr" />
     <Row label="المشترك">{d.customer.name}</Row>
-    {d.customer.phone && <Row label="الهاتف" ltr><span className="thermal-num">{d.customer.phone}</span></Row>}
-    <Row label="اسم المستخدم" ltr><span className="thermal-num">{d.customer.username}</span></Row>
     {d.customer.tower && <Row label="البرج">{d.customer.tower}</Row>}
 
     <hr className="thermal-hr" />
@@ -263,7 +261,7 @@ export const ThermalReceipt: React.FC<{ data: ReceiptData; settings: SystemSetti
         <div className="thermal-sub">{qiQrSrc(settings.qiPay, qrSvgDataUrl) ? 'امسح الرمز بتطبيق Super Qi أو حوّل إلى رقم الاستلام:' : 'حوّل عبر Super Qi إلى رقم الاستلام:'}</div>
         <div className="thermal-card" dir="ltr">{digitsOnly(settings.qiPay.receiveNumber)}</div>
         <div className="thermal-sub">باسم: <span dir="ltr">{settings.qiPay.holder}</span></div>
-        <div className="thermal-sub">اكتب في الملاحظة: <span dir="ltr" className="thermal-num">{d.customer.username}</span></div>
+        <div className="thermal-sub">اكتب اسمك في ملاحظة التحويل</div>
       </div>
     )}
 
