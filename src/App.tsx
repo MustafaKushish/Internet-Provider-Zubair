@@ -634,7 +634,7 @@ export default function App() {
 
     if (renewalData.sendWhatsAppReceipt) {
       setTimeout(() => {
-        const templates = getWhatsAppTemplates(updatedSub, settings);
+        const templates = getWhatsAppTemplates(updatedSub, settings, { paid: payment.amount });
         const link = generateWhatsAppLink(updatedSub.phone, templates.paymentReceipt);
         window.open(link, '_blank');
       }, 500);

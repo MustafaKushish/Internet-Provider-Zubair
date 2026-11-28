@@ -56,3 +56,18 @@ export async function processQrImage(file: File, maxSide = 360): Promise<string>
     URL.revokeObjectURL(url);
   }
 }
+
+/** قراءة محتوى QR إن كان المتصفح يدعم BarcodeDetector (كروم أندرويد وماك)؛ وإلا null */
+export async function readQrText(dataUrl: string): Promise<string | null> {
+  const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect(src: ImageBitmapSource): Promise<Array<{ rawValue: string }>> } }).BarcodeDetector;
+  if (!BD) return null;
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const codes = await new BD({ formats: ['qr_code'] }).detect(img);
+    return codes[0]?.rawValue ?? null;
+  } catch {
+    return null;
+  }
+}

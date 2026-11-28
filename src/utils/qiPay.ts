@@ -1,5 +1,6 @@
 import type { QiPaySettings, Subscriber, SystemSettings } from '../types/isp';
-import { formatCurrency, getRemainingDebt } from './storage';
+import { getRemainingDebt } from './storage';
+import { renderMessage } from './messageTemplates';
 
 /**
  * الدفع بالتحويل إلى بطاقة كي كارد: المرسل يحتاج رقم البطاقة (أو QR من تطبيق Super Qi) والاسم فقط.
@@ -43,17 +44,13 @@ export function qiPayLine(s: SystemSettings, sub?: Subscriber): string {
   return `💳 للدفع عبر كي كارد: حوّل إلى البطاقة ${formatCardNumber(s.qiPay.cardNumber)} باسم ${s.qiPay.holder.trim()}${ref}، ثم أرسل لنا صورة التحويل.`;
 }
 
-/** رسالة كاملة بتفاصيل التحويل (زر الواتساب في نافذة الدفع) */
+/** رسالة كاملة بتفاصيل التحويل (زر الواتساب في نافذة الدفع؛ النص من الإعدادات) */
 export function qiPayMessage(s: SystemSettings, sub: Subscriber): string {
-  if (!qiPayReady(s)) return '';
-  return [
-    `مرحباً ${sub.name} 🌹`,
-    `المبلغ المطلوب: ${formatCurrency(qiAmountDue(sub), s.currency)}`,
-    `رقم البطاقة (كي كارد): ${formatCardNumber(s.qiPay.cardNumber)}`,
-    `الاسم على البطاقة: ${s.qiPay.holder.trim()}`,
-    `اكتب في الملاحظة: ${sub.username}`,
-    'بعد التحويل أرسل لنا صورة الإيصال ليتم التفعيل فوراً.',
-    '',
-    s.ispName,
-  ].join('\n');
+  return qiPayReady(s) ? renderMessage('qiPay', sub, s) : '';
 }
+
+/**
+ * QR يحتوي رقماً فقط (مثل رقم البطاقة) صنعه المستخدم بنفسه: تطبيق Super Qi يرفضه («الرمز غير متاح»).
+ * المقبول فقط رمز الاستلام الذي يعرضه التطبيق نفسه.
+ */
+export const isPlainNumberQr = (text: string) => /^[\d\s-]{8,24}$/.test((text || '').trim());

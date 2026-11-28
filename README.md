@@ -219,6 +219,13 @@ Der Beleg ist ein Thermo-Bon (80 oder 58 mm). Standard sind **2 Kopien**: «نس
 - **Browser:** Browser erlauben kein Drucken ohne Fenster. Alle Kopien kommen in **einem** Druckfenster; dort den Xprinter wählen
   und „Kopf- und Fußzeilen“ ausschalten. Mit Chrome/Edge-Start-Option `--kiosk-printing` druckt der Browser ohne Fenster auf den Standarddrucker.
 
+## Kunden-Nachrichten (WhatsApp) anpassen
+
+Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,
+Schulden, Rate, Zahlungsbeleg, Zugangsdaten, Qi-Card-Überweisung und die Fußzeile. Platzhalter wie `{الاسم}`, `{الدين}` oder
+`{كي_كارد}` per Antippen einfügen; rechts sieht man sofort die fertige Nachricht. Eine Zeile mit leerem Platzhalter verschwindet
+automatisch (z. B. die Schuldenzeile bei Kunden ohne Schulden). «استرجع النص الأصلي» stellt den Standardtext wieder her.
+
 ## Bezahlen per Qi Card (QR-Code)
 
 Unter **Einstellungen → «الدفع بالتحويل (كي كارد)»** (nur Admin): Kartennummer (16 Ziffern, wird auf Tippfehler geprüft),
@@ -227,6 +234,9 @@ wird automatisch schwarz-weiß und klein gemacht). Danach erscheinen QR und Numm
 - im Fenster **«ادفع بكي كارد (QR)»** (Menü «⋯» beim Abonnenten und im Profil): großer QR zum Scannen, Betrag, Kopieren-Knopf, Details per WhatsApp,
 - auf dem **Bon** (Block «ادفع بكي كارد»),
 - in den **WhatsApp-Erinnerungen** (Kartennummer, Name, Benutzername als Verwendungszweck).
+
+Wichtig: Super Qi akzeptiert nur **seinen eigenen** Empfangs-QR. Ein selbst erzeugter QR mit nur der Kartennummer zeigt beim Scannen
+„الرمز غير متاح“; die App lehnt solche Codes ab (wo der Browser QR lesen kann) und markiert sie rot. Ohne QR bleibt die Überweisung per Kartennummer.
 
 Ablaufdatum und Sicherheitscode (CVV) der Karte werden nie gebraucht und haben kein Feld. Nach Eingang des Geldes die Zahlung wie
 gewohnt mit Zahlungsart «كي كارد» erfassen.

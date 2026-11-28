@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CreditCard, ImageUp, ShieldAlert, Trash2 } from 'lucide-react';
 import type { QiPaySettings, SystemSettings } from '../types/isp';
-import { digitsOnly, formatCardNumber, isValidCardNumber } from '../utils/qiPay';
-import { processQrImage } from '../utils/qrImage';
+import { digitsOnly, formatCardNumber, isPlainNumberQr, isValidCardNumber } from '../utils/qiPay';
+import { processQrImage, readQrText } from '../utils/qrImage';
 import { notify } from './ui/Dialogs';
 
 const MAX_QR_BYTES = 40_000; // الإعدادات سجل واحد يُزامن (حد الخادم 100 ك.ب)
@@ -11,6 +11,14 @@ const MAX_QR_BYTES = 40_000; // الإعدادات سجل واحد يُزامن 
 export const QiPaySettingsCard: React.FC<{ settings: SystemSettings; onSave: (q: QiPaySettings) => void }> = ({ settings, onSave }) => {
   const [d, setD] = useState<QiPaySettings>(() => settings.qiPay ?? { enabled: true, cardNumber: '', holder: '' });
   const [busy, setBusy] = useState(false);
+  /** الرمز المحفوظ رقم فقط (صُنع يدوياً): لا يعمل مع Super Qi */
+  const [badQr, setBadQr] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (!d.qr) { setBadQr(false); return; }
+    readQrText(d.qr).then(t => { if (alive) setBadQr(!!t && isPlainNumberQr(t)); });
+    return () => { alive = false; };
+  }, [d.qr]);
   const digits = digitsOnly(d.cardNumber);
   const valid = isValidCardNumber(digits);
 
@@ -20,6 +28,11 @@ export const QiPaySettingsCard: React.FC<{ settings: SystemSettings; onSave: (q:
     try {
       const qr = await processQrImage(f);
       if (qr.length > MAX_QR_BYTES) { notify('الصورة كبيرة. قصّ لقطة الشاشة حول رمز QR فقط ثم أعد المحاولة.', 'warning'); return; }
+      const text = await readQrText(qr);
+      if (text && isPlainNumberQr(text)) {
+        notify('هذا الرمز يحتوي رقماً فقط، وتطبيق Super Qi يرفضه («الرمز غير متاح»). ارفع رمز «استلام» من تطبيق Super Qi نفسه.', 'error');
+        return;
+      }
       setD(x => ({ ...x, qr }));
     } catch (e) {
       notify((e as Error).message || 'تعذرت قراءة الصورة.', 'error');
@@ -67,11 +80,13 @@ export const QiPaySettingsCard: React.FC<{ settings: SystemSettings; onSave: (q:
       </div>
 
       <div className="flex flex-col sm:flex-row gap-4 items-start">
-        <div className="w-36 h-36 rounded-xl bg-white flex items-center justify-center flex-shrink-0 overflow-hidden">
+        <div className={`w-36 h-36 rounded-xl bg-white flex ${badQr ? 'ring-4 ring-rose-500' : ''} items-center justify-center flex-shrink-0 overflow-hidden`}>
           {d.qr ? <img src={d.qr} alt="رمز QR" className="w-full h-full object-contain" style={{ imageRendering: 'pixelated' }} /> : <span className="text-xs text-slate-500 px-2 text-center">لا يوجد رمز</span>}
         </div>
         <div className="space-y-2 text-sm text-slate-400 leading-relaxed">
           <p>في تطبيق <b className="text-slate-200">Super Qi</b> افتح «استلام» / رمز QR الخاص بك، خذ لقطة شاشة وقصّها حول الرمز، ثم ارفعها هنا. تتحول تلقائياً إلى أبيض وأسود للطباعة.</p>
+          <p className="text-amber-200">مهم: يقبل التطبيق رموزه هو فقط. رمز تصنعه بنفسك من رقم البطاقة يظهر عند المسح «الرمز غير متاح». بدون رمز يبقى التحويل برقم البطاقة متاحاً.</p>
+          {badQr && <p className="text-rose-300 font-semibold">الرمز المحفوظ يحتوي رقماً فقط ولا يعمل مع Super Qi. احذفه أو ارفع رمز «استلام» من التطبيق.</p>}
           <div className="flex flex-wrap gap-2">
             <label className={`h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center gap-2 cursor-pointer ${busy ? 'opacity-60' : ''}`}>
               <ImageUp className="w-4 h-4 text-cyan-300" /> {d.qr ? 'غيّر الرمز' : 'ارفع رمز QR'}

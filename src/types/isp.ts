@@ -174,7 +174,9 @@ export interface SystemSettings {
   marketingPlan?: PlanItem[];    // خطة التسويق (يديرها المدير، يقرؤها المكتب)
   referralRewardDays?: number;   // أيام مجانية للداعي عن كل مشترك جديد يدفع
   marketingDailyLimit?: number;  // حد رسائل العروض يومياً (حماية رقم الواتساب)
-  qiPay?: QiPaySettings;         // استلام التحويلات على بطاقة كي كارد (رقم + QR فقط، أبداً لا CVV ولا تاريخ انتهاء)
+  qiPay?: QiPaySettings;
+  /** نصوص رسائل المشتركين المعدّلة (الباقي من النص الأصلي في utils/messageTemplates.ts) */
+  messageTemplates?: Partial<Record<'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay', string>>;         // استلام التحويلات على بطاقة كي كارد (رقم + QR فقط، أبداً لا CVV ولا تاريخ انتهاء)
 }
 
 /** بيانات استلام التحويل: ما يحتاجه المرسل فقط */
