@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { CreditCard, ImageUp, ShieldAlert, Trash2 } from 'lucide-react';
 import type { QiPaySettings, SystemSettings } from '../types/isp';
-import { digitsOnly, formatCardNumber, isPlainNumberQr, isValidCardNumber } from '../utils/qiPay';
+import { digitsOnly, formatCardNumber, isSelfMadeCardQr, isValidCardNumber, qiQrSrc } from '../utils/qiPay';
 import { processQrImage, readQrText } from '../utils/qrImage';
+import { decodeQrFile, qrSvgDataUrl } from '../utils/qrCode';
 import { notify } from './ui/Dialogs';
 
 const MAX_QR_BYTES = 40_000; // الإعدادات سجل واحد يُزامن (حد الخادم 100 ك.ب)
@@ -15,10 +16,12 @@ export const QiPaySettingsCard: React.FC<{ settings: SystemSettings; onSave: (q:
   const [badQr, setBadQr] = useState(false);
   useEffect(() => {
     let alive = true;
+    if (d.qrText?.trim()) { setBadQr(isSelfMadeCardQr(d.qrText, d.cardNumber)); return; }
     if (!d.qr) { setBadQr(false); return; }
-    readQrText(d.qr).then(t => { if (alive) setBadQr(!!t && isPlainNumberQr(t)); });
+    readQrText(d.qr).then(t => { if (alive) setBadQr(!!t && isSelfMadeCardQr(t, d.cardNumber)); });
     return () => { alive = false; };
-  }, [d.qr]);
+  }, [d.qr, d.qrText, d.cardNumber]);
+  const qrSrc = qiQrSrc(d, qrSvgDataUrl);
   const digits = digitsOnly(d.cardNumber);
   const valid = isValidCardNumber(digits);
 
@@ -26,14 +29,21 @@ export const QiPaySettingsCard: React.FC<{ settings: SystemSettings; onSave: (q:
     if (!f) return;
     setBusy(true);
     try {
-      const qr = await processQrImage(f);
-      if (qr.length > MAX_QR_BYTES) { notify('الصورة كبيرة. قصّ لقطة الشاشة حول رمز QR فقط ثم أعد المحاولة.', 'warning'); return; }
-      const text = await readQrText(qr);
-      if (text && isPlainNumberQr(text)) {
-        notify('هذا الرمز يحتوي رقماً فقط، وتطبيق Super Qi يرفضه («الرمز غير متاح»). ارفع رمز «استلام» من تطبيق Super Qi نفسه.', 'error');
+      // الأفضل: قراءة محتوى الرمز وإعادة رسمه حاداً؛ إن تعذّرت القراءة نحفظ الصورة نفسها
+      const text = await decodeQrFile(f);
+      if (text) {
+        if (isSelfMadeCardQr(text, d.cardNumber)) {
+          notify('هذا الرمز يحتوي رقم البطاقة فقط، وتطبيق Super Qi يرفضه («الرمز غير متاح»). ارفع رمز «استلام» من تطبيق Super Qi نفسه.', 'error');
+          return;
+        }
+        setD(x => ({ ...x, qrText: text, qr: undefined }));
+        notify('تمت قراءة الرمز بنجاح.', 'success');
         return;
       }
-      setD(x => ({ ...x, qr }));
+      const qr = await processQrImage(f);
+      if (qr.length > MAX_QR_BYTES) { notify('الصورة كبيرة. قصّ لقطة الشاشة حول رمز QR فقط ثم أعد المحاولة.', 'warning'); return; }
+      setD(x => ({ ...x, qr, qrText: undefined }));
+      notify('تعذرت قراءة محتوى الرمز، فحُفظت الصورة كما هي. تأكد أنها واضحة.', 'warning');
     } catch (e) {
       notify((e as Error).message || 'تعذرت قراءة الصورة.', 'error');
     } finally {
@@ -44,7 +54,8 @@ export const QiPaySettingsCard: React.FC<{ settings: SystemSettings; onSave: (q:
   const save = () => {
     if (d.enabled && !valid) { notify('رقم البطاقة غير صحيح. تأكد من الأرقام الـ16.', 'warning'); return; }
     if (d.enabled && !d.holder.trim()) { notify('اكتب الاسم كما هو على البطاقة.', 'warning'); return; }
-    onSave({ ...d, cardNumber: digits, holder: d.holder.trim() });
+    if (d.qrText?.trim() && isSelfMadeCardQr(d.qrText, digits)) { notify('محتوى الرمز هو رقم البطاقة، وهذا لا يعمل مع Super Qi. انسخ محتوى رمز «استلام» من التطبيق.', 'warning'); return; }
+    onSave({ ...d, cardNumber: digits, holder: d.holder.trim(), qrText: d.qrText?.trim() || undefined });
   };
 
   const input = 'w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-base text-white focus:outline-none focus:border-cyan-500';
@@ -81,19 +92,26 @@ export const QiPaySettingsCard: React.FC<{ settings: SystemSettings; onSave: (q:
 
       <div className="flex flex-col sm:flex-row gap-4 items-start">
         <div className={`w-36 h-36 rounded-xl bg-white flex ${badQr ? 'ring-4 ring-rose-500' : ''} items-center justify-center flex-shrink-0 overflow-hidden`}>
-          {d.qr ? <img src={d.qr} alt="رمز QR" className="w-full h-full object-contain" style={{ imageRendering: 'pixelated' }} /> : <span className="text-xs text-slate-500 px-2 text-center">لا يوجد رمز</span>}
+          {qrSrc ? <img src={qrSrc} alt="رمز QR" className="w-full h-full object-contain" style={{ imageRendering: 'pixelated' }} /> : <span className="text-xs text-slate-500 px-2 text-center">لا يوجد رمز</span>}
         </div>
         <div className="space-y-2 text-sm text-slate-400 leading-relaxed">
           <p>في تطبيق <b className="text-slate-200">Super Qi</b> افتح «استلام» / رمز QR الخاص بك، خذ لقطة شاشة وقصّها حول الرمز، ثم ارفعها هنا. تتحول تلقائياً إلى أبيض وأسود للطباعة.</p>
+          <label className="block space-y-1">
+            <span className="block text-slate-300 font-semibold">أو اكتب محتوى الرمز</span>
+            <input value={d.qrText ?? ''} onChange={e => setD({ ...d, qrText: e.target.value.slice(0, 300), qr: e.target.value ? undefined : d.qr })}
+              dir="ltr" placeholder="28101501…" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              className={`w-full h-11 bg-slate-950 border rounded-xl px-3 text-base text-white font-mono focus:outline-none focus:border-cyan-500 ${badQr ? 'border-rose-500' : 'border-slate-700'}`} />
+            <span className="block text-xs">يظهر عند مسح رمز «استلام» بأي قارئ QR (ليس بتطبيق Super Qi). الرمز يُرسم منه تلقائياً بدقة عالية.</span>
+          </label>
           <p className="text-amber-200">مهم: يقبل التطبيق رموزه هو فقط. رمز تصنعه بنفسك من رقم البطاقة يظهر عند المسح «الرمز غير متاح». بدون رمز يبقى التحويل برقم البطاقة متاحاً.</p>
-          {badQr && <p className="text-rose-300 font-semibold">الرمز المحفوظ يحتوي رقماً فقط ولا يعمل مع Super Qi. احذفه أو ارفع رمز «استلام» من التطبيق.</p>}
+          {badQr && <p className="text-rose-300 font-semibold">الرمز الحالي هو رقم البطاقة فقط ولا يعمل مع Super Qi. احذفه أو ارفع رمز «استلام» من التطبيق.</p>}
           <div className="flex flex-wrap gap-2">
             <label className={`h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center gap-2 cursor-pointer ${busy ? 'opacity-60' : ''}`}>
-              <ImageUp className="w-4 h-4 text-cyan-300" /> {d.qr ? 'غيّر الرمز' : 'ارفع رمز QR'}
+              <ImageUp className="w-4 h-4 text-cyan-300" /> {qrSrc ? 'غيّر الرمز (لقطة شاشة)' : 'ارفع رمز QR (لقطة شاشة)'}
               <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={e => { void onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
-            {d.qr && (
-              <button type="button" onClick={() => setD({ ...d, qr: undefined })} className="h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-2 cursor-pointer">
+            {qrSrc && (
+              <button type="button" onClick={() => setD({ ...d, qr: undefined, qrText: undefined })} className="h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-2 cursor-pointer">
                 <Trash2 className="w-4 h-4 text-rose-300" /> احذف الرمز
               </button>
             )}

@@ -50,7 +50,20 @@ export function qiPayMessage(s: SystemSettings, sub: Subscriber): string {
 }
 
 /**
- * QR يحتوي رقماً فقط (مثل رقم البطاقة) صنعه المستخدم بنفسه: تطبيق Super Qi يرفضه («الرمز غير متاح»).
- * المقبول فقط رمز الاستلام الذي يعرضه التطبيق نفسه.
+ * QR صنعه المستخدم بنفسه من رقم البطاقة: تطبيق Super Qi يرفضه («الرمز غير متاح»).
+ * رمز الاستلام الحقيقي من التطبيق قد يكون أرقاماً أيضاً (مثلاً 26 رقماً)، لذلك نرفض فقط ما يشبه رقم بطاقة.
  */
-export const isPlainNumberQr = (text: string) => /^[\d\s-]{8,24}$/.test((text || '').trim());
+export function isSelfMadeCardQr(text: string, cardNumber?: string): boolean {
+  const t = (text || '').trim();
+  if (!/^[\d\s-]+$/.test(t)) return false;
+  const d = t.replace(/[\s-]/g, '');
+  if (cardNumber && d === digitsOnly(cardNumber)) return true;
+  return d.length >= 13 && d.length <= 19 && luhnValid(d);
+}
+
+/** مصدر صورة QR للعرض والطباعة: الرمز المعاد رسمه من النص أولاً، وإلا الصورة المرفوعة */
+export function qiQrSrc(q: QiPaySettings | undefined, toSvg: (t: string) => string): string | undefined {
+  if (!q) return undefined;
+  if (q.qrText?.trim()) return toSvg(q.qrText.trim());
+  return q.qr;
+}

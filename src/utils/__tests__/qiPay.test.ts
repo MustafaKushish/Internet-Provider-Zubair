@@ -37,11 +37,23 @@ describe('Qi card payments', () => {
 });
 
 describe('self-made QR detection', () => {
-  it('a QR that only holds a number is not a Super Qi code', async () => {
-    const { isPlainNumberQr } = await import('../qiPay');
-    expect(isPlainNumberQr('4177630202699388')).toBe(true);
-    expect(isPlainNumberQr('4177 6302 0269 9388')).toBe(true);
-    expect(isPlainNumberQr('https://qi.iq/r/abc123')).toBe(false);
-    expect(isPlainNumberQr('')).toBe(false);
+  it('a QR holding only the card number is rejected; the real 26-digit Super Qi code is accepted', async () => {
+    const { isSelfMadeCardQr, qiQrSrc } = await import('../qiPay');
+    expect(isSelfMadeCardQr('4111111111111111')).toBe(true);
+    expect(isSelfMadeCardQr('4111 1111 1111 1111')).toBe(true);
+    expect(isSelfMadeCardQr('1234', '1234')).toBe(true);
+    expect(isSelfMadeCardQr('28101501202505239322884993')).toBe(false);
+    expect(isSelfMadeCardQr('https://qi.iq/r/abc123')).toBe(false);
+    expect(isSelfMadeCardQr('')).toBe(false);
+    const svg = (t: string) => `svg:${t}`;
+    expect(qiQrSrc({ enabled: true, cardNumber: '', holder: '', qrText: ' 281 ', qr: 'data:png' }, svg)).toBe('svg:281');
+    expect(qiQrSrc({ enabled: true, cardNumber: '', holder: '', qr: 'data:png' }, svg)).toBe('data:png');
+  });
+  it('builds a crisp SVG QR from text', async () => {
+    const { qrSvg } = await import('../qrCode');
+    const s = qrSvg('28101501202505239322884993');
+    expect(s.startsWith('<svg')).toBe(true);
+    expect(s).toContain('shape-rendering="crispEdges"');
+    expect((s.match(/h1v1h-1z/g) || []).length).toBeGreaterThan(100);
   });
 });

@@ -235,6 +235,10 @@ wird automatisch schwarz-weiß und klein gemacht). Danach erscheinen QR und Numm
 - auf dem **Bon** (Block «ادفع بكي كارد»),
 - in den **WhatsApp-Erinnerungen** (Kartennummer, Name, Benutzername als Verwendungszweck).
 
+Die App liest den hochgeladenen Super-Qi-Code aus und speichert nur dessen Inhalt (eine Ziffernfolge); daraus zeichnet sie den QR
+gestochen scharf für Bildschirm und Bon. Den Inhalt kann man auch direkt eintippen; tauschen jederzeit über «غيّر الرمز».
+Der Code enthält keinen Betrag; den tippt der Kunde selbst (im Bezahl-Fenster gibt es dafür «انسخ» beim Betrag).
+
 Wichtig: Super Qi akzeptiert nur **seinen eigenen** Empfangs-QR. Ein selbst erzeugter QR mit nur der Kartennummer zeigt beim Scannen
 „الرمز غير متاح“; die App lehnt solche Codes ab (wo der Browser QR lesen kann) und markiert sie rot. Ohne QR bleibt die Überweisung per Kartennummer.
 
