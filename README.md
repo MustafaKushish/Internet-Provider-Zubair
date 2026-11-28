@@ -219,6 +219,18 @@ Der Beleg ist ein Thermo-Bon (80 oder 58 mm). Standard sind **2 Kopien**: «نس
 - **Browser:** Browser erlauben kein Drucken ohne Fenster. Alle Kopien kommen in **einem** Druckfenster; dort den Xprinter wählen
   und „Kopf- und Fußzeilen“ ausschalten. Mit Chrome/Edge-Start-Option `--kiosk-printing` druckt der Browser ohne Fenster auf den Standarddrucker.
 
+## Bezahlen per Qi Card (QR-Code)
+
+Unter **Einstellungen → «الدفع بالتحويل (كي كارد)»** (nur Admin): Kartennummer (16 Ziffern, wird auf Tippfehler geprüft),
+Name auf der Karte und den **offiziellen QR-Code aus der Super-Qi-App** hochladen (Screenshot, um den Code zugeschnitten;
+wird automatisch schwarz-weiß und klein gemacht). Danach erscheinen QR und Nummer:
+- im Fenster **«ادفع بكي كارد (QR)»** (Menü «⋯» beim Abonnenten und im Profil): großer QR zum Scannen, Betrag, Kopieren-Knopf, Details per WhatsApp,
+- auf dem **Bon** (Block «ادفع بكي كارد»),
+- in den **WhatsApp-Erinnerungen** (Kartennummer, Name, Benutzername als Verwendungszweck).
+
+Ablaufdatum und Sicherheitscode (CVV) der Karte werden nie gebraucht und haben kein Feld. Nach Eingang des Geldes die Zahlung wie
+gewohnt mit Zahlungsart «كي كارد» erfassen.
+
 ## Der KI-Berater („المستشار الذكي“)
 
 Ein Reiter für Admin und Buchhalter: Er beantwortet Fragen zu Marketing, Preisen, Zuschlägen, Schulden und dazu,

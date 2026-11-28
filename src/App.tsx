@@ -74,6 +74,7 @@ import { SubscriberModal } from './components/SubscriberModal';
 import { QuickRenewModal } from './components/QuickRenewModal';
 import { WhatsAppReminderModal } from './components/WhatsAppReminderModal';
 import { ReceiptModal } from './components/ReceiptModal';
+import { QiPayHost } from './components/QiPayModal';
 import { TicketModal } from './components/TicketModal';
 import { ExcelImportModal } from './components/ExcelImportModal';
 import { PaymentHistoryModal } from './components/PaymentHistoryModal';
@@ -1671,6 +1672,8 @@ export default function App() {
         settings={settings}
         defaultTab={whatsAppDefaultTab}
       />
+
+      <QiPayHost settings={settings} />
 
       <ReceiptModal
         isOpen={isReceiptModalOpen}

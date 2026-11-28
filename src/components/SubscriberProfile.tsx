@@ -9,9 +9,11 @@ import { diffDays, todayStr } from '../utils/dates';
 import { copyText } from './ui/Dialogs';
 import { useEscapeKey } from './ui/useEscapeKey';
 import {
-  X, Phone, MessageSquare, RefreshCw, Wallet, Edit, Wrench, Printer, TowerControl, Copy, Eye, EyeOff,
+  X, CreditCard, Phone, MessageSquare, RefreshCw, Wallet, Edit, Wrench, Printer, TowerControl, Copy, Eye, EyeOff,
   Receipt, Scale, UserPlus, CalendarClock, MapPin, StickyNote, Archive,
 } from 'lucide-react';
+import { openQiPay } from './QiPayModal';
+import { qiPayReady } from '../utils/qiPay';
 import { BackButton } from './ui/BackButton';
 
 interface SubscriberProfileProps {
@@ -161,6 +163,7 @@ const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
             <button type="button" onClick={act(onWhatsApp)} className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white`}><MessageSquare className="w-4 h-4" />واتساب</button>
             {office && debt > 0 && <button type="button" onClick={act(onDebt)} className={`${btn} bg-rose-700 hover:bg-rose-600 text-white`}><Wallet className="w-4 h-4" />الدين والتقسيط</button>}
             {office && <button type="button" onClick={act(onPrintReceipt)} className={`${btn} bg-slate-800 border border-slate-700 text-slate-200`}><Printer className="w-4 h-4" />وصل</button>}
+            {office && qiPayReady(settings) && <button type="button" onClick={() => openQiPay(sub)} className={`${btn} bg-slate-800 border border-slate-700 text-emerald-300`}><CreditCard className="w-4 h-4" />ادفع بكي كارد</button>}
             <button type="button" onClick={act(onTicket)} className={`${btn} bg-slate-800 border border-slate-700 text-amber-300`}><Wrench className="w-4 h-4" />بلاغ عطل</button>
             <button type="button" onClick={act(onEdit)} className={`${btn} bg-slate-800 border border-slate-700 text-slate-200`}><Edit className="w-4 h-4" />تعديل</button>
             {office && !simple && onToggleMarketing && (
