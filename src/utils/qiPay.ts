@@ -3,7 +3,7 @@ import { getRemainingDebt } from './storage';
 import { renderMessage } from './messageTemplates';
 
 /**
- * الدفع بالتحويل إلى بطاقة كي كارد: المرسل يحتاج رقم البطاقة (أو QR من تطبيق Super Qi) والاسم فقط.
+ * الدفع بالتحويل عبر سوبر كي / كي كارد: المرسل يحتاج رقم الاستلام (أو QR من تطبيق Super Qi) والاسم فقط.
  * دوال صرفة (مختبرة). لا تُخزَّن أبداً بيانات سرية (CVV / تاريخ الانتهاء).
  */
 export const digitsOnly = (s: string) => (s || '').replace(/[^\d٠-٩]/g, '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -26,9 +26,12 @@ export function luhnValid(num: string): boolean {
 
 export const isValidCardNumber = (num: string) => digitsOnly(num).length === 16 && luhnValid(num);
 
+/** رقم الاستلام في سوبر كي: أرقام فقط (عادة 10) */
+export const isValidReceiveNumber = (num: string) => /^\d{6,20}$/.test(digitsOnly(num));
+
 export function qiPayReady(s: Pick<SystemSettings, 'qiPay'>): s is { qiPay: QiPaySettings } {
   const q = s.qiPay;
-  return !!q && q.enabled && isValidCardNumber(q.cardNumber) && !!q.holder.trim();
+  return !!q && q.enabled && isValidReceiveNumber(q.receiveNumber || '') && !!q.holder.trim();
 }
 
 /** المبلغ الذي يُطلب تحويله: الدين إن وُجد، وإلا سعر التجديد */
@@ -41,7 +44,7 @@ export function qiAmountDue(sub: Subscriber): number {
 export function qiPayLine(s: SystemSettings, sub?: Subscriber): string {
   if (!qiPayReady(s)) return '';
   const ref = sub ? `، واكتب في الملاحظة: ${sub.username}` : '';
-  return `💳 للدفع عبر كي كارد: حوّل إلى البطاقة ${formatCardNumber(s.qiPay.cardNumber)} باسم ${s.qiPay.holder.trim()}${ref}، ثم أرسل لنا صورة التحويل.`;
+  return `💳 للدفع عبر سوبر كي (كي كارد): حوّل إلى رقم الاستلام ${digitsOnly(s.qiPay.receiveNumber)} باسم ${s.qiPay.holder.trim()}${ref}، ثم أرسل لنا صورة التحويل.`;
 }
 
 /** رسالة كاملة بتفاصيل التحويل (زر الواتساب في نافذة الدفع؛ النص من الإعدادات) */
