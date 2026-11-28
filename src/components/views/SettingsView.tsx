@@ -32,6 +32,7 @@ import {
 } from '../../utils/notifications';
 import { appConfirm, notify } from '../ui/Dialogs';
 import { QiPaySettingsCard } from '../QiPaySettingsCard';
+import { MessageTemplatesCard } from '../MessageTemplatesCard';
 
 interface SettingsViewProps {
   settings: SystemSettings;
@@ -127,7 +128,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     // بيانات كي كارد تُحفظ من بطاقتها، لا تُستبدل بنسخة قديمة من هذا النموذج
-    onSaveSettings({ ...formData, qiPay: settings.qiPay });
+    onSaveSettings({ ...formData, qiPay: settings.qiPay, messageTemplates: settings.messageTemplates, whatsappFooter: settings.whatsappFooter });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
   };
@@ -299,17 +300,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div>
-          <label className="block font-semibold text-slate-300 mb-1 text-xs">
-            تذييل رسائل الواتساب والتوقيع التلقائي
-          </label>
-          <textarea
-            rows={2}
-            value={formData.whatsappFooter}
-            onChange={(e) => setFormData({ ...formData, whatsappFooter: e.target.value })}
-            className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-cyan-500"
-          />
-        </div>
 
         <div className="flex items-center justify-between pt-3 border-t border-slate-800">
           {savedSuccess && (
@@ -327,6 +317,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
       </form>
+
+      <MessageTemplatesCard settings={settings} subscribers={subscribers} onSave={(p) => { onSaveSettings({ ...settings, ...p }); notify('تم حفظ رسائل المشتركين.', 'success'); }} />
 
       <QiPaySettingsCard settings={settings} onSave={(qiPay) => { onSaveSettings({ ...settings, qiPay }); notify(qiPay.enabled ? 'تم حفظ بيانات الدفع بكي كارد.' : 'تم إيقاف الدفع بكي كارد.', 'success'); }} />
 

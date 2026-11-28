@@ -1,0 +1,172 @@
+import type { Subscriber, SystemSettings } from '../types/isp';
+import { formatCurrency, getDaysRemaining, getRemainingDebt } from './storage';
+import { formatCardNumber, qiAmountDue, qiPayLine, qiPayReady } from './qiPay';
+
+/**
+ * رسائل المشتركين (واتساب) قابلة للتعديل من الإعدادات. دوال صرفة (مختبرة).
+ * - المتغيرات بين قوسين معقوفين: {الاسم}، {الباقة} …
+ * - السطر الذي يحتوي متغيراً فارغاً (مثلاً لا دين، أو كي كارد غير مفعّل) يُحذف تلقائياً.
+ * - النص الأصلي في DEFAULT_TEMPLATES؛ الإعدادات تحفظ فقط ما غيّره المدير.
+ */
+export type TemplateKey = 'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay';
+export type MessageTemplates = Partial<Record<TemplateKey, string>>;
+
+export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
+  expiry: `مرحباً {الاسم} 🌹
+نذكّرك بأن اشتراكك في {الشبكة} (باقة {الباقة}) ينتهي {الأيام}، بتاريخ {تاريخ_الانتهاء}.
+مبلغ التجديد: {سعر_التجديد}
+متبقٍ من الدورة الحالية: {الدين}
+جدّد الآن لتبقى متصلاً بلا انقطاع.
+{كي_كارد}
+
+{التذييل}`,
+  expired: `مرحباً {الاسم}
+انتهى اشتراكك في {الشبكة} (باقة {الباقة}) بتاريخ {تاريخ_الانتهاء}.
+المبلغ المطلوب للتجديد: {المبلغ_المطلوب}
+سدّد الآن ونعيد تفعيل الخدمة فوراً ✅
+{كي_كارد}
+
+{التذييل}`,
+  debt: `السلام عليكم {الاسم} 🌺
+نود تذكيرك بمبلغ متبقٍ على اشتراكك في {الشبكة}.
+المبلغ المتبقي: {الدين}
+نذكّرك بوعدك بالتسديد بتاريخ {موعد_الوعد}.
+يمكنك التسديد على دفعات، ونكتفي الآن بـ {الدفعة_المقترحة}.
+نرجو التسديد في أقرب وقت لتجنب إيقاف الخدمة.
+{كي_كارد}
+
+مع التقدير،
+{الشبكة} - {هاتف_الدعم}`,
+  installment: `مرحباً {الاسم} 🌹
+نذكّرك بقسط الاتفاق على الدين السابق لدى {الشبكة}:
+• القسط المستحق: {القسط}
+• موعده: {موعد_القسط}
+• المسدد حتى الآن: {المسدد} من {إجمالي_الاتفاق} ({الأقساط_المسددة} من {عدد_الأقساط} أقساط)
+• المتبقي: {المتبقي}
+شكراً لالتزامك 🙏
+{كي_كارد}
+
+{التذييل}`,
+  receipt: `🧾 وصل استلام من {الشبكة}
+مرحباً {الاسم}، استلمنا منك {المدفوع} وشكراً لك.
+الباقة: {الباقة}
+صالح لغاية: {تاريخ_الانتهاء}
+المتبقي بذمتك: {المتبقي_بعد_الدفع}
+
+{التذييل}`,
+  credentials: `مرحباً {الاسم} 🔐
+بيانات الدخول لاشتراكك في {الشبكة}:
+▫️ اسم المستخدم: {اليوزر}
+▫️ كلمة المرور: {كلمة_المرور}
+▫️ الباقة: {الباقة}
+▫️ صالح لغاية: {تاريخ_الانتهاء}
+▫️ البرج: {البرج}
+احتفظ بهذه البيانات ولا تشاركها مع أحد.
+
+{التذييل}`,
+  qiPay: `مرحباً {الاسم} 🌹
+المبلغ المطلوب: {المبلغ_للتحويل}
+رقم البطاقة (كي كارد): {رقم_البطاقة}
+الاسم على البطاقة: {اسم_البطاقة}
+اكتب في الملاحظة: {اليوزر}
+بعد التحويل أرسل لنا صورة الإيصال ليتم التفعيل فوراً.
+
+{الشبكة}`,
+};
+
+export const TEMPLATE_META: Record<TemplateKey, { label: string; hint: string; vars: string[] }> = {
+  expiry: { label: 'تذكير قبل انتهاء الاشتراك', hint: 'يُرسل قبل الانتهاء بأيام (صفحة التذكيرات، زر واتساب).', vars: ['الاسم', 'الشبكة', 'الباقة', 'الأيام', 'تاريخ_الانتهاء', 'سعر_التجديد', 'الدين', 'كي_كارد', 'التذييل'] },
+  expired: { label: 'الاشتراك انتهى', hint: 'لمن انتهى اشتراكه.', vars: ['الاسم', 'الشبكة', 'الباقة', 'تاريخ_الانتهاء', 'المبلغ_المطلوب', 'كي_كارد', 'التذييل'] },
+  debt: { label: 'تذكير بالدين', hint: 'صفحة الديون وزر واتساب. سطرا الوعد والدفعة المقترحة يظهران فقط عند الحاجة.', vars: ['الاسم', 'الشبكة', 'الدين', 'موعد_الوعد', 'الدفعة_المقترحة', 'كي_كارد', 'هاتف_الدعم', 'التذييل'] },
+  installment: { label: 'تذكير بقسط', hint: 'لمن عنده خطة تقسيط بدل تذكير الدين.', vars: ['الاسم', 'الشبكة', 'القسط', 'موعد_القسط', 'المسدد', 'إجمالي_الاتفاق', 'الأقساط_المسددة', 'عدد_الأقساط', 'المتبقي', 'كي_كارد', 'التذييل'] },
+  receipt: { label: 'وصل الدفع بالواتساب', hint: 'بعد التجديد عند اختيار «إرسال الوصل بالواتساب».', vars: ['الاسم', 'الشبكة', 'المدفوع', 'الباقة', 'تاريخ_الانتهاء', 'المتبقي_بعد_الدفع', 'هاتف_الدعم', 'التذييل'] },
+  credentials: { label: 'بيانات الدخول', hint: 'اسم المستخدم وكلمة المرور.', vars: ['الاسم', 'الشبكة', 'اليوزر', 'كلمة_المرور', 'الباقة', 'تاريخ_الانتهاء', 'البرج', 'التذييل'] },
+  qiPay: { label: 'تفاصيل التحويل بكي كارد', hint: 'زر الواتساب في نافذة «ادفع بكي كارد».', vars: ['الاسم', 'المبلغ_للتحويل', 'رقم_البطاقة', 'اسم_البطاقة', 'اليوزر', 'الشبكة', 'هاتف_الدعم'] },
+};
+
+export const TEMPLATE_KEYS = Object.keys(DEFAULT_TEMPLATES) as TemplateKey[];
+
+/** «اليوم» / «غداً» / «خلال يومين» / «خلال 5 أيام» / «خلال 12 يوماً» */
+export function daysPhraseAr(days: number): string {
+  if (days <= 0) return 'اليوم';
+  if (days === 1) return 'غداً';
+  if (days === 2) return 'خلال يومين';
+  return days <= 10 ? `خلال ${days} أيام` : `خلال ${days} يوماً`;
+}
+
+/** يملأ المتغيرات؛ السطر الذي فيه متغير فارغ يُحذف؛ متغير غير معروف يبقى كما هو ليلاحظه المدير */
+export function renderTemplate(template: string, vars: Record<string, string>): string {
+  const lines: string[] = [];
+  for (const line of template.replace(/\r\n/g, '\n').split('\n')) {
+    let emptyVar = false;
+    const filled = line.replace(/\{([^{}\n]+)\}/g, (m, k: string) => {
+      const key = k.trim();
+      if (!(key in vars)) return m;
+      const v = vars[key];
+      if (!v) emptyVar = true;
+      return v;
+    });
+    if (!emptyVar) lines.push(filled);
+  }
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export interface MessageExtra {
+  /** المبلغ المدفوع في هذا الوصل */
+  paid?: number;
+  brokenPromise?: string | null;
+  suggested?: number;
+  installment?: { nextAmount: number; nextDate: string | null; paid: number; total: number; paidCount: number; count: number; remaining: number };
+}
+
+export function messageVars(sub: Subscriber, s: SystemSettings, x: MessageExtra = {}): Record<string, string> {
+  const fmt = (n: number) => formatCurrency(n, s.currency);
+  const debt = getRemainingDebt(sub);
+  const q = qiPayReady(s) ? s.qiPay : null;
+  const inst = x.installment;
+  return {
+    'الاسم': sub.name,
+    'الشبكة': s.ispName,
+    'الباقة': sub.planName,
+    'الأيام': daysPhraseAr(getDaysRemaining(sub.expiryDate)),
+    'تاريخ_الانتهاء': sub.expiryDate,
+    'سعر_التجديد': fmt(sub.salePrice),
+    'الدين': debt > 0 ? fmt(debt) : '',
+    'المبلغ_المطلوب': fmt(sub.salePrice + debt),
+    'موعد_الوعد': x.brokenPromise || '',
+    'الدفعة_المقترحة': x.suggested && x.suggested < debt ? fmt(x.suggested) : '',
+    'المدفوع': fmt(x.paid ?? sub.paidAmount ?? 0),
+    'المتبقي_بعد_الدفع': debt > 0 ? fmt(debt) : 'لا شيء (خالص) ✅',
+    'اليوزر': sub.username,
+    'كلمة_المرور': sub.password || '',
+    'البرج': sub.towerName || '',
+    'هاتف_الدعم': s.contactPhone || '',
+    'التذييل': s.whatsappFooter || '',
+    'كي_كارد': qiPayLine(s, sub),
+    'المبلغ_للتحويل': fmt(qiAmountDue(sub)),
+    'رقم_البطاقة': q ? formatCardNumber(q.cardNumber) : '',
+    'اسم_البطاقة': q ? q.holder.trim() : '',
+    'القسط': inst ? fmt(inst.nextAmount) : '',
+    'موعد_القسط': inst?.nextDate || '',
+    'المسدد': inst ? fmt(inst.paid) : '',
+    'إجمالي_الاتفاق': inst ? fmt(inst.total) : '',
+    'الأقساط_المسددة': inst ? String(inst.paidCount) : '',
+    'عدد_الأقساط': inst ? String(inst.count) : '',
+    'المتبقي': inst ? fmt(inst.remaining) : '',
+  };
+}
+
+export const templateText = (key: TemplateKey, s: Pick<SystemSettings, 'messageTemplates'>) =>
+  s.messageTemplates?.[key]?.trim() ? s.messageTemplates[key]! : DEFAULT_TEMPLATES[key];
+
+export function renderMessage(key: TemplateKey, sub: Subscriber, s: SystemSettings, x: MessageExtra = {}): string {
+  return renderTemplate(templateText(key, s), messageVars(sub, s, x));
+}
+
+/** متغيرات في النص غير معروفة لهذه الرسالة (للتنبيه في الإعدادات) */
+export const ALL_VARS = new Set(Object.values(TEMPLATE_META).flatMap(m => m.vars));
+export function unknownVars(text: string): string[] {
+  const allowed = ALL_VARS;
+  const found = [...text.matchAll(/\{([^{}\n]+)\}/g)].map(m => m[1].trim());
+  return [...new Set(found.filter(v => !allowed.has(v)))];
+}

@@ -24,7 +24,7 @@ import { TowerPoint } from '../types/isp';
 // مكتبة الإكسل كبيرة؛ تُحمَّل فقط عند الاستيراد أو التصدير
 const loadXlsx = () => import('xlsx');
 import { toLocalDateStr, todayStr, parseLocalDate, diffDays } from './dates';
-import { qiPayLine } from './qiPay';
+import { renderMessage, type MessageExtra } from './messageTemplates';
 
 // Clean production storage keys for شبكة أولاد كشيش لخدمات الإنترنت (البصرة - الزبير)
 const SUBSCRIBERS_KEY = 'sas_plus_subscribers_kashish_v1';
@@ -333,62 +333,14 @@ export function generateWhatsAppLink(phone: string, message: string): string {
   return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
 }
 
-// WhatsApp Message Templates
-export function getWhatsAppTemplates(sub: Subscriber, settings: SystemSettings) {
-  const days = getDaysRemaining(sub.expiryDate);
-  const remainingDebt = getRemainingDebt(sub);
-  const renewalAmount = sub.salePrice + remainingDebt;
-  const qiText = qiPayLine(settings, sub);
-  const qi = qiText ? `\n${qiText}` : '';
-
-  const expiryReminder = `مرحباً أخي العزيز ${sub.name} 🌹
-نود تذكيرك بأن اشتراك الإنترنت الخاص بك (${sub.planName}) لدى (${settings.ispName}) سينتهي خلال ${days > 0 ? `${days} أيام` : 'اليوم'} بتاريخ (${sub.expiryDate}).
-مبلغ التجديد: ${formatCurrency(sub.salePrice, settings.currency)}${remainingDebt > 0 ? `\nمتبقٍ بذمتكم من الدورة الحالية: ${formatCurrency(remainingDebt, settings.currency)}` : ''}
-يرجى التجديد لضمان استمرار الخدمة دون انقطاع.${qi}
-
-${settings.whatsappFooter}`;
-
-  const expiredNotice = `عزيزي المشترك ${sub.name} ⚠️
-نود إعلامك بأن اشتراك الإنترنت (${sub.planName}) لدى (${settings.ispName}) قد انتهى بتاريخ (${sub.expiryDate})، والحساب حالياً متأخر ومستحق الدفع.
-مبلغ التجديد المطلوب: ${formatCurrency(renewalAmount, settings.currency)}
-يرجى تسديد الاشتراك ليتم تفعيل الخدمة فوراً.${qi}
-
-${settings.whatsappFooter}`;
-
-  const debtReminder = `السلام عليكم أخي ${sub.name} 🌺
-تنبيه بمستحقات مالية متأخرة لاشتراك الإنترنت لدى (${settings.ispName}):
-المبلغ المطلوب تسديده: ${formatCurrency(remainingDebt, settings.currency)}
-نرجو منكم التكرم بالتسديد لتجنب إيقاف الخدمة.${qi}
-
-مع فائق التقدير والاحترام،
-${settings.ispName} - ${settings.contactPhone}`;
-
-  const credentialsMessage = `مرحباً ${sub.name} 🔐
-بيانات تسجيل الدخول الخاصة باشتراكك لدى (${settings.ispName}):
-▫️ اسم المستخدم (User): ${sub.username}
-▫️ كلمة المرور (Password): ${sub.password || 'غير محدد'}
-▫️ نوع الباقة: ${sub.planName}
-▫️ تاريخ الانتهاء: ${sub.expiryDate}
-▫️ البرج / التغذية: ${sub.towerName}
-
-يرجى الاحتفاظ بهذه البيانات في مكان آمن.
-${settings.whatsappFooter}`;
-
-  const paymentReceipt = `وصل استلام وتسديد إلكتروني 🧾
-عزيزي المشترك ${sub.name}،
-تم تسجيل دفعة مالية بقيمة: ${formatCurrency(sub.paidAmount, settings.currency)} لدى (${settings.ispName})
-تاريخ التجديد والانتهاء: ${sub.expiryDate}
-المتبقي بذمتكم: ${remainingDebt > 0 ? formatCurrency(remainingDebt, settings.currency) : '0 د.ع (خالص ومسدد)'}
-
-نشكركم لثقتكم بنا،
-${settings.ispName} - ${settings.contactPhone}`;
-
+// رسائل الواتساب للمشترك: النصوص قابلة للتعديل من الإعدادات (utils/messageTemplates.ts)
+export function getWhatsAppTemplates(sub: Subscriber, settings: SystemSettings, extra: MessageExtra = {}) {
   return {
-    expiryReminder,
-    expiredNotice,
-    debtReminder,
-    credentialsMessage,
-    paymentReceipt,
+    expiryReminder: renderMessage('expiry', sub, settings, extra),
+    expiredNotice: renderMessage('expired', sub, settings, extra),
+    debtReminder: renderMessage('debt', sub, settings, extra),
+    credentialsMessage: renderMessage('credentials', sub, settings, extra),
+    paymentReceipt: renderMessage('receipt', sub, settings, extra),
   };
 }
 

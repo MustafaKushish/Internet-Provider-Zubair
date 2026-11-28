@@ -35,3 +35,13 @@ describe('Qi card payments', () => {
     expect(qiPayMessage(base, sub)).toBe('');
   });
 });
+
+describe('self-made QR detection', () => {
+  it('a QR that only holds a number is not a Super Qi code', async () => {
+    const { isPlainNumberQr } = await import('../qiPay');
+    expect(isPlainNumberQr('4177630202699388')).toBe(true);
+    expect(isPlainNumberQr('4177 6302 0269 9388')).toBe(true);
+    expect(isPlainNumberQr('https://qi.iq/r/abc123')).toBe(false);
+    expect(isPlainNumberQr('')).toBe(false);
+  });
+});

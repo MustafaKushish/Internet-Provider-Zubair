@@ -1,4 +1,5 @@
 import { InstallmentPlan, PaymentRecord, Subscriber, SystemSettings } from '../types/isp';
+import { renderMessage } from './messageTemplates';
 import { addMonthsToDateStr, todayStr } from './dates';
 import { formatCurrency, getRemainingDebt } from './storage';
 
@@ -62,14 +63,10 @@ export function planProgress(sub: Subscriber, payments: PaymentRecord[], today: 
   };
 }
 
-/** رسالة واتساب لتذكير بالقسط المستحق */
+/** رسالة واتساب لتذكير بالقسط المستحق (النص من الإعدادات) */
 export function installmentMessage(sub: Subscriber, pr: PlanProgress, settings: SystemSettings): string {
-  const fmt = (n: number) => formatCurrency(n, settings.currency);
-  return `مرحباً أخي العزيز ${sub.name} 🌹
-نذكّرك بقسط الاتفاق على الدين السابق لدى (${settings.ispName}):
-• القسط المستحق: ${fmt(pr.nextAmount)}${pr.nextDate ? ` (موعده ${pr.nextDate})` : ''}
-• المسدد حتى الآن: ${fmt(pr.paid)} من ${fmt(pr.plan.total)} (${pr.paidInstallments} من ${pr.plan.count} أقساط)
-• المتبقي: ${fmt(pr.remaining)}
-شكراً لالتزامك 🙏
-${settings.whatsappFooter || ''}`.trim();
+  return renderMessage('installment', sub, settings, { installment: {
+    nextAmount: pr.nextAmount, nextDate: pr.nextDate, paid: pr.paid, total: pr.plan.total,
+    paidCount: pr.paidInstallments, count: pr.plan.count, remaining: pr.remaining,
+  } });
 }

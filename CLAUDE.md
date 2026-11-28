@@ -69,6 +69,12 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   **never CVV or expiry**). Pure `utils/qiPay.ts` (Luhn, format, `qiPayReady`, WhatsApp line in `getWhatsAppTemplates`),
   `utils/qrImage.ts` (threshold + trim + nearest-neighbour scale), `QiPaySettingsCard` (Settings), `QiPayModal` (`openQiPay(sub)`
   from RowMenu/profile, host in App), bon block «ادفع بكي كارد». Staff still records the payment with method «كي كارد».
+  Super Qi only accepts its own receive QR: a self-made QR with just the number is rejected («غير متاح»); `isPlainNumberQr` +
+  `readQrText` (BarcodeDetector, best effort) block/flag such uploads.
+- Customer messages (WhatsApp) are templates: `utils/messageTemplates.ts` (`DEFAULT_TEMPLATES`, `TEMPLATE_META` with Arabic
+  `{variables}`, `renderTemplate` drops a line whose variable is empty, `renderMessage`). `settings.messageTemplates` stores only
+  changed texts; edited in Settings via `MessageTemplatesCard` (with footer `whatsappFooter`). `getWhatsAppTemplates`,
+  `reminderMessage`, `installmentMessage`, `qiPayMessage` all render through it. Never hard-code customer texts elsewhere.
 - `src/components/*Modal.tsx`, `SubscriberProfile.tsx`, `QuickSearch.tsx`, `Header.tsx` (tabs, mobile bottom nav).
 - `src/components/ui/` — `Dialogs.tsx` (`appConfirm`, `notify` instead of confirm/alert), `overlayExit.ts`, `CountUp`, `ViewLoader`,
   `BackButton` ("رجوع" in every dialog header), `backStack.ts` + `useEscapeKey` (Escape / phone back closes the top dialog;
