@@ -1,6 +1,6 @@
 import type { Subscriber, SystemSettings } from '../types/isp';
 import { formatCurrency, getDaysRemaining, getRemainingDebt } from './storage';
-import { formatCardNumber, qiAmountDue, qiPayLine, qiPayReady } from './qiPay';
+import { digitsOnly, qiAmountDue, qiPayLine, qiPayReady } from './qiPay';
 
 /**
  * رسائل المشتركين (واتساب) قابلة للتعديل من الإعدادات. دوال صرفة (مختبرة).
@@ -66,8 +66,8 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
 {التذييل}`,
   qiPay: `مرحباً {الاسم} 🌹
 المبلغ المطلوب: {المبلغ_للتحويل}
-رقم البطاقة (كي كارد): {رقم_البطاقة}
-الاسم على البطاقة: {اسم_البطاقة}
+رقم الاستلام (سوبر كي): {رقم_الاستلام}
+الاسم: {اسم_البطاقة}
 اكتب في الملاحظة: {اليوزر}
 بعد التحويل أرسل لنا صورة الإيصال ليتم التفعيل فوراً.
 
@@ -81,7 +81,7 @@ export const TEMPLATE_META: Record<TemplateKey, { label: string; hint: string; v
   installment: { label: 'تذكير بقسط', hint: 'لمن عنده خطة تقسيط بدل تذكير الدين.', vars: ['الاسم', 'الشبكة', 'القسط', 'موعد_القسط', 'المسدد', 'إجمالي_الاتفاق', 'الأقساط_المسددة', 'عدد_الأقساط', 'المتبقي', 'كي_كارد', 'التذييل'] },
   receipt: { label: 'وصل الدفع بالواتساب', hint: 'بعد التجديد عند اختيار «إرسال الوصل بالواتساب».', vars: ['الاسم', 'الشبكة', 'المدفوع', 'الباقة', 'تاريخ_الانتهاء', 'المتبقي_بعد_الدفع', 'هاتف_الدعم', 'التذييل'] },
   credentials: { label: 'بيانات الدخول', hint: 'اسم المستخدم وكلمة المرور.', vars: ['الاسم', 'الشبكة', 'اليوزر', 'كلمة_المرور', 'الباقة', 'تاريخ_الانتهاء', 'البرج', 'التذييل'] },
-  qiPay: { label: 'تفاصيل التحويل بكي كارد', hint: 'زر الواتساب في نافذة «ادفع بكي كارد».', vars: ['الاسم', 'المبلغ_للتحويل', 'رقم_البطاقة', 'اسم_البطاقة', 'اليوزر', 'الشبكة', 'هاتف_الدعم'] },
+  qiPay: { label: 'تفاصيل التحويل بكي كارد', hint: 'زر الواتساب في نافذة «ادفع بكي كارد».', vars: ['الاسم', 'المبلغ_للتحويل', 'رقم_الاستلام', 'اسم_البطاقة', 'اليوزر', 'الشبكة', 'هاتف_الدعم'] },
 };
 
 export const TEMPLATE_KEYS = Object.keys(DEFAULT_TEMPLATES) as TemplateKey[];
@@ -144,7 +144,9 @@ export function messageVars(sub: Subscriber, s: SystemSettings, x: MessageExtra 
     'التذييل': s.whatsappFooter || '',
     'كي_كارد': qiPayLine(s, sub),
     'المبلغ_للتحويل': fmt(qiAmountDue(sub)),
-    'رقم_البطاقة': q ? formatCardNumber(q.cardNumber) : '',
+    'رقم_الاستلام': q ? digitsOnly(q.receiveNumber) : '',
+    // اسم قديم في نصوص معدّلة سابقاً: يُعرض رقم الاستلام
+    'رقم_البطاقة': q ? digitsOnly(q.receiveNumber) : '',
     'اسم_البطاقة': q ? q.holder.trim() : '',
     'القسط': inst ? fmt(inst.nextAmount) : '',
     'موعد_القسط': inst?.nextDate || '',
@@ -164,7 +166,7 @@ export function renderMessage(key: TemplateKey, sub: Subscriber, s: SystemSettin
 }
 
 /** متغيرات في النص غير معروفة لهذه الرسالة (للتنبيه في الإعدادات) */
-export const ALL_VARS = new Set(Object.values(TEMPLATE_META).flatMap(m => m.vars));
+export const ALL_VARS = new Set([...Object.values(TEMPLATE_META).flatMap(m => m.vars), 'رقم_البطاقة']);
 export function unknownVars(text: string): string[] {
   const allowed = ALL_VARS;
   const found = [...text.matchAll(/\{([^{}\n]+)\}/g)].map(m => m[1].trim());

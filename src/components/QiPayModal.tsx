@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Copy, CreditCard, MessageSquare } from 'lucide-react';
 import type { Subscriber, SystemSettings } from '../types/isp';
 import { formatCurrency, generateWhatsAppLink } from '../utils/storage';
-import { formatCardNumber, qiAmountDue, qiPayMessage, qiPayReady, qiQrSrc } from '../utils/qiPay';
+import { digitsOnly, qiAmountDue, qiPayMessage, qiPayReady, qiQrSrc } from '../utils/qiPay';
 import { qrSvgDataUrl } from '../utils/qrCode';
 import { BackButton } from './ui/BackButton';
 import { useEscapeKey } from './ui/useEscapeKey';
 import { copyText } from './ui/Dialogs';
 
 /**
- * «ادفع بكي كارد»: QR كبير يمسحه المشترك بتطبيق Super Qi، مع رقم البطاقة والمبلغ ونص الملاحظة.
+ * «ادفع بكي كارد»: QR كبير يمسحه المشترك بتطبيق Super Qi، مع رقم الاستلام والمبلغ ونص الملاحظة.
  * يُفتح من أي مكان بـ openQiPay(sub)؛ النافذة نفسها مثبتة مرة واحدة في App (QiPayHost).
  */
 let open: ((s: Subscriber) => void) | null = null;
@@ -26,7 +26,7 @@ const QiPayModal: React.FC<{ sub: Subscriber; settings: SystemSettings & { qiPay
   useEscapeKey(onClose);
   const q = settings.qiPay;
   const amount = qiAmountDue(sub);
-  const card = formatCardNumber(q.cardNumber);
+  const card = digitsOnly(q.receiveNumber);
   const qrSrc = qiQrSrc(q, qrSvgDataUrl);
   return (
     <div className="app-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto" onClick={onClose}>
@@ -54,14 +54,14 @@ const QiPayModal: React.FC<{ sub: Subscriber; settings: SystemSettings & { qiPay
               <img src={qrSrc} alt="رمز QR للتحويل إلى بطاقة كي كارد" className="w-56 h-56 object-contain" style={{ imageRendering: 'pixelated' }} />
             </div>
           ) : (
-            <p className="text-sm text-amber-200 bg-amber-950/40 border border-amber-800/60 rounded-xl p-3">لم يُرفع رمز QR بعد. يمكن التحويل برقم البطاقة. (المدير يرفع الرمز من الإعدادات)</p>
+            <p className="text-sm text-amber-200 bg-amber-950/40 border border-amber-800/60 rounded-xl p-3">لم يُرفع رمز QR بعد. يمكن التحويل برقم الاستلام. (المدير يرفع الرمز من الإعدادات)</p>
           )}
           {qrSrc && <p className="text-sm text-slate-300">افتح تطبيق <span className="font-bold">Super Qi</span> ← مسح الرمز، ثم اكتب المبلغ (الرمز لا يحمل المبلغ).</p>}
 
           <div className="rounded-xl bg-slate-950/60 border border-slate-700 p-3 space-y-1.5 text-right">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm text-slate-400">رقم البطاقة</span>
-              <button type="button" onClick={() => { void copyText(q.cardNumber); }} className="h-9 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center gap-1 cursor-pointer">
+              <span className="text-sm text-slate-400">رقم الاستلام (سوبر كي)</span>
+              <button type="button" onClick={() => { void copyText(card); }} className="h-9 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center gap-1 cursor-pointer">
                 <Copy className="w-3.5 h-3.5" /> انسخ
               </button>
             </div>

@@ -182,7 +182,8 @@ export interface SystemSettings {
 /** بيانات استلام التحويل: ما يحتاجه المرسل فقط */
 export interface QiPaySettings {
   enabled: boolean;
-  cardNumber: string;  // 16 رقماً بدون مسافات
+  receiveNumber: string; // رقم الاستلام في سوبر كي (المحفظة)، أرقام فقط
+  cardNumber?: string;   // قديم: رقم البطاقة (16 رقماً)، لم يعد يُستعمل
   holder: string;      // الاسم على البطاقة
   qrText?: string;     // محتوى رمز الاستلام من Super Qi (يُرسم منه QR حاد)؛ الأفضل
   qr?: string;         // بديل قديم: صورة QR (PNG أبيض وأسود مصغّر، data URL) إن تعذّرت قراءة المحتوى

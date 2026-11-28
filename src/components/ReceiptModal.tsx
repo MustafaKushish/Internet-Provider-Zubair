@@ -7,7 +7,7 @@ import { BackButton } from './ui/BackButton';
 import type { PaymentRecord, Subscriber, SystemSettings } from '../types/isp';
 import { todayStr } from '../utils/dates';
 import { buildReceipt, type ReceiptData } from '../utils/receipt';
-import { formatCardNumber, qiPayReady, qiQrSrc } from '../utils/qiPay';
+import { digitsOnly, qiPayReady, qiQrSrc } from '../utils/qiPay';
 import { qrSvgDataUrl } from '../utils/qrCode';
 import {
   collectThermalCss, copiesAr, copyLabels, desktopBridge, isPrivateIPv4, loadPrinterPrefs, paperDots,
@@ -260,8 +260,8 @@ export const ThermalReceipt: React.FC<{ data: ReceiptData; settings: SystemSetti
       <div className="thermal-qi">
         <div className="thermal-ad-head">ادفع بكي كارد</div>
         {qiQrSrc(settings.qiPay, qrSvgDataUrl) && <img className="thermal-qr" src={qiQrSrc(settings.qiPay, qrSvgDataUrl)} alt="" />}
-        <div className="thermal-sub">{qiQrSrc(settings.qiPay, qrSvgDataUrl) ? 'امسح الرمز بتطبيق Super Qi أو حوّل إلى البطاقة:' : 'حوّل إلى البطاقة:'}</div>
-        <div className="thermal-card" dir="ltr">{formatCardNumber(settings.qiPay.cardNumber)}</div>
+        <div className="thermal-sub">{qiQrSrc(settings.qiPay, qrSvgDataUrl) ? 'امسح الرمز بتطبيق Super Qi أو حوّل إلى رقم الاستلام:' : 'حوّل عبر Super Qi إلى رقم الاستلام:'}</div>
+        <div className="thermal-card" dir="ltr">{digitsOnly(settings.qiPay.receiveNumber)}</div>
         <div className="thermal-sub">باسم: <span dir="ltr">{settings.qiPay.holder}</span></div>
         <div className="thermal-sub">اكتب في الملاحظة: <span dir="ltr" className="thermal-num">{d.customer.username}</span></div>
       </div>

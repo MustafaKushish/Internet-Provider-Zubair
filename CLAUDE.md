@@ -65,7 +65,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   `window.kashishDesktop` (`desktop/preload.js` → `desktop/print.js`): network mode renders each copy offscreen at 203 dpi and sends
   ESC/POS raster + cut to IP:9100 (pure `desktop/escpos.js`, private IPv4 only, tested); windows mode = silent `webContents.print`.
   Browser falls back to one print dialog for all copies.
-- Qi card payments: `settings.qiPay` (`QiPaySettings`: card number, holder, official Super Qi QR as small B/W PNG data URL ≤40 KB;
+- Qi card payments: `settings.qiPay` (`QiPaySettings`: `receiveNumber` = Super Qi receive/wallet number shown everywhere (the
+  16-digit `cardNumber` is legacy and no longer used or saved), holder, official Super Qi QR as small B/W PNG data URL ≤40 KB;
   **never CVV or expiry**). Pure `utils/qiPay.ts` (Luhn, format, `qiPayReady`, WhatsApp line in `getWhatsAppTemplates`),
   `utils/qrImage.ts` (threshold + trim + nearest-neighbour scale), `QiPaySettingsCard` (Settings), `QiPayModal` (`openQiPay(sub)`
   from RowMenu/profile, host in App), bon block «ادفع بكي كارد». Staff still records the payment with method «كي كارد».
