@@ -22,6 +22,10 @@ describe('thermal receipt', () => {
     expect(r).toMatchObject({ number: 'R-2611-0007', date: '2026-11-27', time: '14:05', purpose: 'تجديد اشتراك', method: 'زين كاش',
       months: '3 أشهر', freeMonths: 'شهر', paid: '70,000 د.ع', remaining: 35000, remainingText: '35,000 د.ع', validUntil: '2027-02-01' });
     expect(r.discount).toBeUndefined();
+    // خصوصية: لا هاتف ولا اسم مستخدم على البون
+    expect(r.customer).toEqual({ name: 'علي حسن', tower: 'برج 1' });
+    expect(JSON.stringify(r)).not.toContain('07700000000');
+    expect(JSON.stringify(r)).not.toContain('"Ali"');
   });
   it('without a payment record uses the custom amount and current debt', () => {
     const r = buildReceipt({ ...sub, paidAmount: 105000 }, undefined, settings, { today, customAmount: 5000 });
