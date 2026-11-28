@@ -184,7 +184,8 @@ export interface QiPaySettings {
   enabled: boolean;
   cardNumber: string;  // 16 رقماً بدون مسافات
   holder: string;      // الاسم على البطاقة
-  qr?: string;         // صورة QR الرسمية من تطبيق Super Qi (PNG أبيض وأسود مصغّر، data URL)
+  qrText?: string;     // محتوى رمز الاستلام من Super Qi (يُرسم منه QR حاد)؛ الأفضل
+  qr?: string;         // بديل قديم: صورة QR (PNG أبيض وأسود مصغّر، data URL) إن تعذّرت قراءة المحتوى
 }
 
 import type { Promotion } from '../../shared/promotions';
