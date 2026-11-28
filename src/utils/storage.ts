@@ -24,6 +24,7 @@ import { TowerPoint } from '../types/isp';
 // مكتبة الإكسل كبيرة؛ تُحمَّل فقط عند الاستيراد أو التصدير
 const loadXlsx = () => import('xlsx');
 import { toLocalDateStr, todayStr, parseLocalDate, diffDays } from './dates';
+import { qiPayLine } from './qiPay';
 
 // Clean production storage keys for شبكة أولاد كشيش لخدمات الإنترنت (البصرة - الزبير)
 const SUBSCRIBERS_KEY = 'sas_plus_subscribers_kashish_v1';
@@ -337,25 +338,27 @@ export function getWhatsAppTemplates(sub: Subscriber, settings: SystemSettings) 
   const days = getDaysRemaining(sub.expiryDate);
   const remainingDebt = getRemainingDebt(sub);
   const renewalAmount = sub.salePrice + remainingDebt;
+  const qiText = qiPayLine(settings, sub);
+  const qi = qiText ? `\n${qiText}` : '';
 
   const expiryReminder = `مرحباً أخي العزيز ${sub.name} 🌹
 نود تذكيرك بأن اشتراك الإنترنت الخاص بك (${sub.planName}) لدى (${settings.ispName}) سينتهي خلال ${days > 0 ? `${days} أيام` : 'اليوم'} بتاريخ (${sub.expiryDate}).
 مبلغ التجديد: ${formatCurrency(sub.salePrice, settings.currency)}${remainingDebt > 0 ? `\nمتبقٍ بذمتكم من الدورة الحالية: ${formatCurrency(remainingDebt, settings.currency)}` : ''}
-يرجى التجديد لضمان استمرار الخدمة دون انقطاع.
+يرجى التجديد لضمان استمرار الخدمة دون انقطاع.${qi}
 
 ${settings.whatsappFooter}`;
 
   const expiredNotice = `عزيزي المشترك ${sub.name} ⚠️
 نود إعلامك بأن اشتراك الإنترنت (${sub.planName}) لدى (${settings.ispName}) قد انتهى بتاريخ (${sub.expiryDate})، والحساب حالياً متأخر ومستحق الدفع.
 مبلغ التجديد المطلوب: ${formatCurrency(renewalAmount, settings.currency)}
-يرجى تسديد الاشتراك ليتم تفعيل الخدمة فوراً.
+يرجى تسديد الاشتراك ليتم تفعيل الخدمة فوراً.${qi}
 
 ${settings.whatsappFooter}`;
 
   const debtReminder = `السلام عليكم أخي ${sub.name} 🌺
 تنبيه بمستحقات مالية متأخرة لاشتراك الإنترنت لدى (${settings.ispName}):
 المبلغ المطلوب تسديده: ${formatCurrency(remainingDebt, settings.currency)}
-نرجو منكم التكرم بالتسديد لتجنب إيقاف الخدمة.
+نرجو منكم التكرم بالتسديد لتجنب إيقاف الخدمة.${qi}
 
 مع فائق التقدير والاحترام،
 ${settings.ispName} - ${settings.contactPhone}`;

@@ -7,6 +7,7 @@ import { BackButton } from './ui/BackButton';
 import type { PaymentRecord, Subscriber, SystemSettings } from '../types/isp';
 import { todayStr } from '../utils/dates';
 import { buildReceipt, type ReceiptData } from '../utils/receipt';
+import { formatCardNumber, qiPayReady } from '../utils/qiPay';
 import {
   collectThermalCss, copiesAr, copyLabels, desktopBridge, isPrivateIPv4, loadPrinterPrefs, paperDots,
   receiptHtmlDocument, savePrinterPrefs, type DesktopPrinter, type Paper, type PrinterPrefs,
@@ -253,6 +254,17 @@ export const ThermalReceipt: React.FC<{ data: ReceiptData; settings: SystemSetti
       جدّد قبل <span dir="ltr" className="thermal-num">{d.validUntil}</span> لتبقى متصلاً بلا انقطاع.
       {settings.contactPhone && <> للتجديد والدعم الفني راسلنا على واتساب.</>}
     </div>
+
+    {qiPayReady(settings) && (
+      <div className="thermal-qi">
+        <div className="thermal-ad-head">ادفع بكي كارد</div>
+        {settings.qiPay.qr && <img className="thermal-qr" src={settings.qiPay.qr} alt="" />}
+        <div className="thermal-sub">{settings.qiPay.qr ? 'امسح الرمز بتطبيق Super Qi أو حوّل إلى البطاقة:' : 'حوّل إلى البطاقة:'}</div>
+        <div className="thermal-card" dir="ltr">{formatCardNumber(settings.qiPay.cardNumber)}</div>
+        <div className="thermal-sub">باسم: <span dir="ltr">{settings.qiPay.holder}</span></div>
+        <div className="thermal-sub">اكتب في الملاحظة: <span dir="ltr" className="thermal-num">{d.customer.username}</span></div>
+      </div>
+    )}
 
     {d.ads.length > 0 && (
       <>

@@ -174,6 +174,15 @@ export interface SystemSettings {
   marketingPlan?: PlanItem[];    // خطة التسويق (يديرها المدير، يقرؤها المكتب)
   referralRewardDays?: number;   // أيام مجانية للداعي عن كل مشترك جديد يدفع
   marketingDailyLimit?: number;  // حد رسائل العروض يومياً (حماية رقم الواتساب)
+  qiPay?: QiPaySettings;         // استلام التحويلات على بطاقة كي كارد (رقم + QR فقط، أبداً لا CVV ولا تاريخ انتهاء)
+}
+
+/** بيانات استلام التحويل: ما يحتاجه المرسل فقط */
+export interface QiPaySettings {
+  enabled: boolean;
+  cardNumber: string;  // 16 رقماً بدون مسافات
+  holder: string;      // الاسم على البطاقة
+  qr?: string;         // صورة QR الرسمية من تطبيق Super Qi (PNG أبيض وأسود مصغّر، data URL)
 }
 
 import type { Promotion } from '../../shared/promotions';

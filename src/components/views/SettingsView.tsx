@@ -31,6 +31,7 @@ import {
   checkAndTriggerExpiryNotifications
 } from '../../utils/notifications';
 import { appConfirm, notify } from '../ui/Dialogs';
+import { QiPaySettingsCard } from '../QiPaySettingsCard';
 
 interface SettingsViewProps {
   settings: SystemSettings;
@@ -125,7 +126,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveSettings(formData);
+    // بيانات كي كارد تُحفظ من بطاقتها، لا تُستبدل بنسخة قديمة من هذا النموذج
+    onSaveSettings({ ...formData, qiPay: settings.qiPay });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
   };
@@ -325,6 +327,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
       </form>
+
+      <QiPaySettingsCard settings={settings} onSave={(qiPay) => { onSaveSettings({ ...settings, qiPay }); notify(qiPay.enabled ? 'تم حفظ بيانات الدفع بكي كارد.' : 'تم إيقاف الدفع بكي كارد.', 'success'); }} />
 
       {/* Provider Management Card */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-3">

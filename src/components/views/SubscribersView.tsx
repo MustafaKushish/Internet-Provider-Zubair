@@ -31,8 +31,11 @@ import {
   Server,
   MoreHorizontal,
   UserRound,
-  Archive
+  Archive,
+  CreditCard,
 } from 'lucide-react';
+import { openQiPay } from '../QiPayModal';
+import { qiPayReady } from '../../utils/qiPay';
 
 type SortKey = 'name' | 'expiry' | 'debt' | 'newest';
 const PAGE_SIZE = 25;
@@ -854,6 +857,7 @@ export const SubscribersView: React.FC<SubscribersViewProps> = ({
           onHistory={() => onViewPaymentHistory(menuSub)}
           onEdit={() => onEdit(menuSub)}
           onReceipt={() => onPrintReceipt(menuSub)}
+          onQiPay={qiPayReady(settings) && currentUser?.role !== 'technician' ? () => openQiPay(menuSub) : undefined}
           onTicket={() => onAddTicketForSubscriber(menuSub)}
           onDebt={() => onOpenDebt?.(menuSub)}
           onDelete={() => onDelete(menuSub.id)}
@@ -873,8 +877,8 @@ const ExpiryChip: React.FC<{ days: number; expiryDate: string }> = ({ days, expi
 /** قائمة عمليات المشترك: تنزلق من أسفل الهاتف وتتوسط الشاشة في الحاسوب */
 const RowMenu: React.FC<{
   sub: Subscriber; debt: number; isAdmin: boolean; onClose: () => void;
-  onProfile: () => void; onHistory: () => void; onEdit: () => void; onReceipt: () => void; onTicket: () => void; onDebt: () => void; onDelete: () => void;
-}> = ({ sub, debt, isAdmin, onClose, onProfile, onHistory, onEdit, onReceipt, onTicket, onDebt, onDelete }) => {
+  onProfile: () => void; onHistory: () => void; onEdit: () => void; onReceipt: () => void; onTicket: () => void; onDebt: () => void; onDelete: () => void; onQiPay?: () => void;
+}> = ({ sub, debt, isAdmin, onClose, onProfile, onHistory, onEdit, onReceipt, onTicket, onDebt, onDelete, onQiPay }) => {
   useEscapeKey(onClose);
   const item = (Icon: React.ComponentType<{ className?: string }>, text: string, fn: () => void, tone = 'text-cyan-300') => (
     <button key={text} type="button" onClick={() => { onClose(); fn(); }}
@@ -901,6 +905,7 @@ const RowMenu: React.FC<{
           {item(History, 'سجل الدفعات والوصولات', onHistory)}
           {item(Edit, 'تعديل البيانات', onEdit)}
           {item(Printer, 'طباعة وصل', onReceipt)}
+          {onQiPay && item(CreditCard, 'ادفع بكي كارد (QR)', onQiPay, 'text-emerald-300')}
           {item(Wrench, 'تسجيل بلاغ عطل', onTicket, 'text-amber-300')}
           {isAdmin && item(Trash2, 'حذف المشترك', onDelete, 'text-rose-300')}
         </div>

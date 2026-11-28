@@ -568,6 +568,11 @@ button.bg-indigo-600, button.bg-indigo-700 {
 .thermal-ads { margin: 1.5mm 0 0; padding: 0 3.5mm 0 0; list-style: disc; font-size: 0.9em; font-weight: 700; }
 .thermal-ads li { margin-bottom: 0.8mm; }
 .thermal-foot { font-size: 0.85em; }
+.thermal-qi { text-align: center; }
+.thermal-qr { display: block; width: 32mm; height: 32mm; margin: 2mm auto 1mm; object-fit: contain; image-rendering: pixelated; }
+.thermal-58 .thermal-qr { width: 28mm; height: 28mm; }
+.thermal-card { font-size: 1.2em; font-weight: 900; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; margin: 0.5mm 0; white-space: nowrap; }
+.thermal-58 .thermal-card { font-size: 1.02em; letter-spacing: 0.02em; }
 .thermal-cut { margin-top: 3mm; text-align: center; font-size: 0.8em; letter-spacing: 0.1em; overflow: hidden; white-space: nowrap; }
 
 /* معاينة: ورقة بيضاء بظل وحافة ممزقة */
