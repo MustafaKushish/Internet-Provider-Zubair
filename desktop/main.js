@@ -2,6 +2,7 @@
 // البيانات والتحديثات تأتي من الخادم، لذلك لا يحتاج التطبيق لإعادة تثبيت عند كل تحديث.
 const { app, BrowserWindow, shell, Menu } = require('electron');
 const path = require('path');
+const { registerPrintIpc } = require('./print');
 
 const APP_URL = process.env.SAS_APP_URL || 'https://sas-plus-zubair.mustafa-alzurgany.workers.dev/';
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -27,6 +28,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      preload: path.join(__dirname, 'preload.js'),
     },
   });
 
@@ -63,6 +65,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    registerPrintIpc(isInternal);
     createWindow();
   });
   app.on('window-all-closed', () => app.quit());
