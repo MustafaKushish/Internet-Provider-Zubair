@@ -88,10 +88,40 @@ async function loadDigest(db: D1Database): Promise<{ digest: Digest; ispName: st
   return { digest: computeDigest(subs, warn, baghdadToday()), ispName };
 }
 
+// ---------- أبراج متوقفة (يبلّغ عنها تطبيق ويندوز في المحل) ----------
+const TOWER_ALERT_FRESH_MS = 30 * 60_000;
+
+interface TowerAlert { down: string[]; at: number }
+
+async function readTowerAlert(db: D1Database): Promise<TowerAlert | null> {
+  const v = await readMeta(db, 'tower_alert');
+  try { return v ? JSON.parse(v) as TowerAlert : null; } catch { return null; }
+}
+
+/** يحفظ قائمة الأبراج المتوقفة؛ عند توقف برج جديد يُرسل إشعاراً فورياً للمدير والمحاسب */
+export async function reportTowers(db: D1Database, down: string[]): Promise<{ sent: number }> {
+  const names = [...new Set(down.map(n => String(n).trim().slice(0, 60)).filter(Boolean))].slice(0, 40);
+  const prev = await readTowerAlert(db);
+  await db.prepare(`INSERT INTO meta (key, value) VALUES ('tower_alert', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+    .bind(JSON.stringify({ down: names, at: Date.now() })).run();
+  const fresh = names.filter(n => !(prev?.down || []).includes(n));
+  if (!fresh.length) return { sent: 0 };
+  const { results } = await db.prepare(`SELECT endpoint_hash, endpoint FROM push_subs WHERE role IN ('admin', 'accountant') LIMIT ${MAX_PER_RUN}`).all<SubRow>();
+  if (!results?.length) return { sent: 0 };
+  const keys = await getVapid(db), subject = await subjectFor(db);
+  const codes = await Promise.all(results.map(r => sendTickle(db, keys, r, subject)));
+  return { sent: codes.filter(c => c >= 200 && c < 300).length };
+}
+
 /** نص الإشعار لجهاز مسجّل (يطلبه الـ service worker عند وصول النبضة) */
 export async function digestForDevice(db: D1Database, endpointHash: string): Promise<{ title: string; body: string } | null> {
   const row = await db.prepare('SELECT endpoint_hash FROM push_subs WHERE endpoint_hash = ?').bind(endpointHash).first();
   if (!row) return null;
+  // إنذار أبراج حديث له الأولوية على الملخص اليومي (أسماء الأبراج ليست بيانات مشتركين)
+  const alert = await readTowerAlert(db);
+  if (alert && alert.down.length && Date.now() - alert.at < TOWER_ALERT_FRESH_MS) {
+    return { title: alert.down.length === 1 ? '⚠️ برج لا يستجيب' : `⚠️ ${alert.down.length} أبراج لا تستجيب`, body: alert.down.join('، ') };
+  }
   const { digest, ispName } = await loadDigest(db);
   return digestText(digest, ispName);
 }

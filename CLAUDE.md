@@ -95,6 +95,10 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   `/api/public/account/:id/:sig` (`worker/portal.ts`: HMAC-SHA256 with `meta.portal_secret`, 80-bit sig; returns name, plan, expiry,
   debt via `remainingDebtOf`, Qi info; **never phone/username/password**). Office fetches `/api/portal/sigs` into `utils/portal.ts`
   (cache) so templates stay sync: variable `{رابط_الحساب}`; line disappears without a sig. Admin `/api/portal/rotate` revokes all links.
+- Tower monitoring: `TowerPoint.monitorHost` (private IPv4). The Windows app (`desktop/probe.js`, bridge `checkHosts`, app 1.2.0) does a
+  TCP probe (port 80, then 8291; connect or refused = alive). `hooks/useTowerMonitor` checks every 2 min, pure `utils/towerMonitor.ts`
+  (`applyCheck`: down only after 2 failed checks), notify + bell group `tower`, chip in `TowersView`. On change it POSTs
+  `/api/towers/status` → `reportTowers` (meta `tower_alert`) pushes admins on a newly down tower; the digest shows it for 30 min.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

@@ -141,6 +141,7 @@ export interface TowerPoint {
   location?: string;
   notes?: string;
   ipRange?: string;
+  monitorHost?: string; // عنوان IP محلي لجهاز البرج: تطبيق ويندوز في المحل يفحصه ويبلّغ عند التوقف
 }
 
 /** مصروف تشغيلي (إيجار برج، مولد، رواتب…) لحساب صافي الربح الحقيقي */

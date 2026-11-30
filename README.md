@@ -233,6 +233,13 @@ Kopieren) und ein WhatsApp-Knopf zum Laden. Der Link steht automatisch in den Er
 Er ist vom Server signiert (nicht erratbar) und zeigt weder Telefon noch Benutzername. Unter «رسائل المشتركين» kann der Admin mit
 «ألغِ كل روابط الحساب القديمة» alle bisher verschickten Links ungültig machen.
 
+## Turm-Überwachung
+
+Beim Turm (Bearbeiten) das **lokale IP des Turm-Geräts** eintragen (z. B. 192.168.88.1, Router oder Sektor). Die **Windows-App
+ab 1.2.0** im Laden prüft alle 2 Minuten, ob das Gerät antwortet. Fällt ein Turm zweimal hintereinander aus: Meldung in der App,
+Eintrag in der Glocke, roter Status auf der Turm-Seite und ein **Push aufs Handy** von Admin und Buchhalter. Kommt er zurück,
+gibt es eine Entwarnung in der App. Die Überwachung läuft nur, solange die Windows-App im Laden geöffnet ist.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

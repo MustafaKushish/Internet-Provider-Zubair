@@ -13,7 +13,7 @@ import { portalAccount, portalSigs, rotatePortalSecret } from './portal';
 import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
-import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser } from './push';
+import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , reportTowers } from './push';
 
 export interface Env {
   DB: D1Database;
@@ -845,6 +845,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/push/test' && method === 'POST') return json({ results: await sendTestToUser(db, user.id) });
   }
   if (path === '/api/audit' && method === 'GET') { requireAdmin(user); return handleAudit(url, db); }
+  if (path === '/api/towers/status' && method === 'POST') {
+    if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
+    const body = await readJson<{ down?: unknown }>(req);
+    return json(await reportTowers(db, Array.isArray(body.down) ? body.down.map(String) : []));
+  }
   if (path === '/api/portal/sigs' && method === 'GET') {
     if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
     return json({ sigs: await portalSigs(db) });
