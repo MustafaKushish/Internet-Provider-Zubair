@@ -18,7 +18,8 @@ import {
   Phone,
   ShieldAlert
 } from 'lucide-react';
-import { notify } from '../ui/Dialogs';
+import { appConfirm, notify } from '../ui/Dialogs';
+import { apiRequest } from '../../sync/api';
 
 interface UsersManagementViewProps {
   currentUser: StaffUser;
@@ -260,6 +261,7 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                   <tr key={user.id} className="hover:bg-slate-800/40">
                     <td className="p-3 font-bold text-white flex items-center gap-2">
                       <span>{user.name}</span>
+                      {user.twoFactor && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200" title="الدخول بخطوتين مفعّل">2FA</span>}
                       {isCurrent && (
                         <span className="bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] px-1.5 py-0.2 rounded font-normal">
                           أنت حالياً
@@ -322,6 +324,19 @@ export const UsersManagementView: React.FC<UsersManagementViewProps> = ({
                     </td>
                     <td className="p-3 text-center">
                       <div className="flex items-center justify-center gap-1.5">
+                        {currentUser.role === 'admin' && user.twoFactor && !isCurrent && (
+                          <button
+                            onClick={async () => {
+                              if (!(await appConfirm(`إلغاء الدخول بخطوتين لـ «${user.name}»؟ استعمله فقط إن فقد هاتفه ورموز الاستعادة.`, { confirmLabel: 'ألغِ' }))) return;
+                              try { await apiRequest(`/api/users/${encodeURIComponent(user.id)}/totp`, { method: 'DELETE' }); notify('تم إلغاء الدخول بخطوتين لهذا الحساب.', 'success'); }
+                              catch (e) { notify((e as Error).message, 'error'); }
+                            }}
+                            title="إلغاء الدخول بخطوتين (عند فقدان الهاتف)"
+                            className="bg-slate-800 hover:bg-slate-700 text-amber-200 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer"
+                          >
+                            إلغاء الخطوتين
+                          </button>
+                        )}
                         {!isCurrent && (
                           <button
                             onClick={() => onSwitchUser(user)}

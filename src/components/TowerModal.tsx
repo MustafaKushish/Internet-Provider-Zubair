@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isPrivateIPv4 } from '../utils/printer';
 import { useEscapeKey } from './ui/useEscapeKey';
 import { TowerPoint, Subscriber } from '../types/isp';
 import { TowerControl, X, Save, AlertCircle, MapPin, Network, FileText, CheckCircle2 } from 'lucide-react';
@@ -28,6 +29,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [ipRange, setIpRange] = useState('');
+  const [monitorHost, setMonitorHost] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +38,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       setName(towerToEdit.name);
       setLocation(towerToEdit.location || '');
       setIpRange(towerToEdit.ipRange || '');
+      setMonitorHost(towerToEdit.monitorHost || '');
       setNotes(towerToEdit.notes || '');
     } else {
       setName('');
@@ -63,6 +66,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       name: name.trim(),
       location: location.trim() || undefined,
       ipRange: ipRange.trim() || undefined,
+      monitorHost: monitorHost.trim() || undefined,
       notes: notes.trim() || undefined,
     };
 
@@ -166,6 +170,20 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
                 dir="ltr"
               />
             </div>
+          </div>
+
+          {/* مراقبة البرج */}
+          <div>
+            <label className="block text-slate-300 font-semibold mb-1">عنوان IP لجهاز البرج (للمراقبة)</label>
+            <input
+              type="text"
+              value={monitorHost}
+              onChange={(e) => setMonitorHost(e.target.value.replace(/[^\d.]/g, ''))}
+              placeholder="مثال: 192.168.88.1"
+              inputMode="decimal" dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              className={`w-full bg-slate-950 border rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-cyan-500 text-xs ${monitorHost && !isPrivateIPv4(monitorHost) ? 'border-rose-500' : 'border-slate-700'}`}
+            />
+            <p className="text-[11px] text-slate-400 mt-1">عنوان محلي (192.168… أو 10…) لراوتر أو سكتر البرج. تطبيق ويندوز في المحل يفحصه كل دقيقتين ويرسل إشعاراً عند التوقف.</p>
           </div>
 
           {/* Notes */}

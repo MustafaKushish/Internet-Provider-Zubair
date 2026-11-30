@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Bell, BellOff, BellRing, CalendarClock, CheckCheck, CheckCircle2, ChevronLeft, HandCoins, Info, Megaphone, Trash2, Wrench, X } from 'lucide-react';
+import { AlertTriangle, RadioTower, Bell, BellOff, BellRing, CalendarClock, CheckCheck, CheckCircle2, ChevronLeft, HandCoins, Info, Megaphone, Trash2, Wrench, X } from 'lucide-react';
 import type { AlertGroup, AlertKind } from '../utils/alerts';
 import { clearNotices, getNoticeState, markAllSeen, removeNotice, subscribeNotices, timeAgoAr, unseenCount, type NoticeTone } from '../utils/notificationCenter';
 import { useEscapeKey } from './ui/useEscapeKey';
@@ -16,6 +16,7 @@ interface Props {
 }
 
 const ALERT_ICON: Record<AlertKind, React.ElementType> = {
+  tower: RadioTower,
   expired: AlertTriangle,
   expiring: CalendarClock,
   promise: HandCoins,

@@ -219,6 +219,34 @@ Der Beleg ist ein Thermo-Bon (80 oder 58 mm). Standard sind **2 Kopien**: «نس
 - **Browser:** Browser erlauben kein Drucken ohne Fenster. Alle Kopien kommen in **einem** Druckfenster; dort den Xprinter wählen
   und „Kopf- und Fußzeilen“ ausschalten. Mit Chrome/Edge-Start-Option `--kiosk-printing` druckt der Browser ohne Fenster auf den Standarddrucker.
 
+## Automatische Datensicherung
+
+Jede Nacht (07:00 Bagdad) speichert der Server eine komplette, komprimierte Sicherung (Abonnenten, Belege, Tickets, Türme,
+Ausgaben, Einstellungen) in der Datenbank; die letzten 14 bleiben erhalten. Unter **Einstellungen → «نسخ تلقائية على الخادم»**:
+Liste der Sicherungen, «نزّل» (JSON-Datei, mit «استعادة نسخة احتياطية» einspielbar) und «خذ نسخة الآن».
+Passwörter der Mitarbeiter sind nicht enthalten.
+
+## Kundenseite (persönlicher Link)
+
+Jeder Kunde hat eine eigene Seite ohne Anmeldung: Paket, «gültig bis», Restschuld, Bezahlen über Super Qi (QR, Empfangsnummer,
+Kopieren) und ein WhatsApp-Knopf zum Laden. Der Link steht automatisch in den Erinnerungen (Platzhalter `{رابط_الحساب}`).
+Er ist vom Server signiert (nicht erratbar) und zeigt weder Telefon noch Benutzername. Unter «رسائل المشتركين» kann der Admin mit
+«ألغِ كل روابط الحساب القديمة» alle bisher verschickten Links ungültig machen.
+
+## Turm-Überwachung
+
+Beim Turm (Bearbeiten) das **lokale IP des Turm-Geräts** eintragen (z. B. 192.168.88.1, Router oder Sektor). Die **Windows-App
+ab 1.2.0** im Laden prüft alle 2 Minuten, ob das Gerät antwortet. Fällt ein Turm zweimal hintereinander aus: Meldung in der App,
+Eintrag in der Glocke, roter Status auf der Turm-Seite und ein **Push aufs Handy** von Admin und Buchhalter. Kommt er zurück,
+gibt es eine Entwarnung in der App. Die Überwachung läuft nur, solange die Windows-App im Laden geöffnet ist.
+
+## Anmeldung mit zwei Schritten (2FA)
+
+Unter **Einstellungen → «الدخول بخطوتين»**: «فعّل» → QR mit Google/Microsoft Authenticator scannen → 6-stelligen Code
+eingeben → **8 Wiederherstellungscodes aufschreiben** (erscheinen nur einmal). Danach wird beim Login nach dem Passwort
+ein Code verlangt; bei verlorenem Handy einen Wiederherstellungscode eingeben (jeder nur einmal). Ein anderer Admin kann
+in der Benutzerliste mit «إلغاء الخطوتين» zurücksetzen. Ausschalten mit dem eigenen Passwort.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

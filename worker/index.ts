@@ -8,10 +8,13 @@
  */
 
 import { handleAdvisorChat, advisorStatus } from './advisor';
+import { BACKUP_SCHEMA, createBackup, listBackups, readBackup } from './backup';
+import { portalAccount, portalSigs, rotatePortalSecret } from './portal';
+import { TOTP_SCHEMA, newRecoveryCodes, newSecret, normalizeRecovery, otpauthUri, verifyTotp } from './totp';
 import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
-import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser } from './push';
+import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , reportTowers } from './push';
 
 export interface Env {
   DB: D1Database;
@@ -89,6 +92,8 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at)`,
   ...PUSH_SCHEMA,
+  ...BACKUP_SCHEMA,
+  ...TOTP_SCHEMA,
   `CREATE TABLE IF NOT EXISTS ai_usage (
     user_id TEXT NOT NULL,
     day TEXT NOT NULL,
@@ -274,7 +279,7 @@ async function handleSetup(req: Request, db: D1Database) {
 }
 
 async function handleLogin(req: Request, db: D1Database) {
-  const body = await readJson<{ username?: string; password?: string; remember?: boolean }>(req);
+  const body = await readJson<{ username?: string; password?: string; remember?: boolean; totp?: string }>(req);
   const username = (body.username || '').trim();
   const password = (body.password || '').trim();
   if (!username || !password) throw new HttpError(400, 'أدخل اسم المستخدم وكلمة المرور.');
@@ -288,18 +293,81 @@ async function handleLogin(req: Request, db: D1Database) {
 
   const user = await db.prepare('SELECT * FROM staff_users WHERE username = ?').bind(username).first<UserRow>();
   const ok = user ? await verifyPassword(password, user.password_salt, user.password_hash) : false;
-  if (!user || !ok) {
+  const recordFailure = async () => {
     const reset = !fail || now - fail.last_at >= LOCKOUT_MINUTES * 60_000;
     await db.prepare(`INSERT INTO login_failures (username, count, last_at) VALUES (?, 1, ?)
                       ON CONFLICT(username) DO UPDATE SET count = ${reset ? '1' : 'count + 1'}, last_at = excluded.last_at`)
       .bind(username, now).run();
+  };
+  if (!user || !ok) {
+    await recordFailure();
     throw new HttpError(401, 'اسم المستخدم أو كلمة المرور غير صحيحة.');
   }
   if (!user.is_active) throw new HttpError(403, 'هذا الحساب معطل حالياً من قبل إدارة المنظومة.');
 
+  // الدخول بخطوتين: رمز التطبيق (مرة واحدة لكل خطوة زمنية) أو رمز استعادة يُستهلك
+  const twoFa = await db.prepare('SELECT secret, recovery, last_step FROM totp WHERE user_id = ? AND enabled = 1')
+    .bind(user.id).first<{ secret: string; recovery: string; last_step: number }>();
+  if (twoFa) {
+    const code = String(body.totp || '').trim();
+    if (!code) return json({ error: 'أدخل رمز التحقق من تطبيق المصادقة.', totpRequired: true }, 401);
+    const step = await verifyTotp(twoFa.secret, code, now);
+    let passed = false;
+    if (step !== null && step > twoFa.last_step) {
+      await db.prepare('UPDATE totp SET last_step = ? WHERE user_id = ?').bind(step, user.id).run();
+      passed = true;
+    } else {
+      const hashes: string[] = JSON.parse(twoFa.recovery || '[]');
+      const h = await sha256(normalizeRecovery(code));
+      if (normalizeRecovery(code).length === 10 && hashes.includes(h)) {
+        await db.prepare('UPDATE totp SET recovery = ? WHERE user_id = ?').bind(JSON.stringify(hashes.filter(x => x !== h)), user.id).run();
+        passed = true;
+      }
+    }
+    if (!passed) {
+      await recordFailure();
+      return json({ error: 'رمز التحقق غير صحيح أو مستعمل.', totpRequired: true }, 401);
+    }
+  }
+
   await db.prepare('DELETE FROM login_failures WHERE username = ?').bind(username).run();
   const token = await createSession(db, user.id, body.remember === true);
   return json({ token, user: publicUser({ ...user, last_login: new Date(now).toISOString() }) });
+}
+
+async function handleTotp(req: Request, db: D1Database, user: UserRow, path: string, method: string) {
+  const row = await db.prepare('SELECT secret, enabled FROM totp WHERE user_id = ?').bind(user.id).first<{ secret: string; enabled: number }>();
+  if (path === '/api/auth/totp' && method === 'GET') return json({ enabled: !!row?.enabled });
+  if (path === '/api/auth/totp/setup' && method === 'POST') {
+    if (row?.enabled) throw new HttpError(409, 'الدخول بخطوتين مفعّل مسبقاً.');
+    const secret = newSecret();
+    await db.prepare(`INSERT INTO totp (user_id, secret, enabled, recovery, last_step, created_at) VALUES (?, ?, 0, '[]', 0, ?)
+                      ON CONFLICT(user_id) DO UPDATE SET secret = excluded.secret, enabled = 0, recovery = '[]', last_step = 0`)
+      .bind(user.id, secret, Date.now()).run();
+    const st = await db.prepare(`SELECT data FROM records WHERE collection = 'settings' AND deleted = 0 LIMIT 1`).first<{ data: string }>();
+    let issuer = 'Kashish ISP';
+    try { const n = st?.data ? String(JSON.parse(st.data).ispName || '').trim() : ''; if (n) issuer = n; } catch { /* الافتراضي */ }
+    return json({ secret, uri: otpauthUri(secret, user.username, issuer) });
+  }
+  if (path === '/api/auth/totp/enable' && method === 'POST') {
+    if (!row || row.enabled) throw new HttpError(400, 'ابدأ الإعداد أولاً.');
+    const body = await readJson<{ code?: string }>(req);
+    const step = await verifyTotp(row.secret, String(body.code || ''));
+    if (step === null) throw new HttpError(400, 'الرمز غير صحيح. تأكد من وقت الهاتف وأعد المحاولة.');
+    const codes = newRecoveryCodes();
+    const hashes = await Promise.all(codes.map(c => sha256(normalizeRecovery(c))));
+    await db.prepare('UPDATE totp SET enabled = 1, recovery = ?, last_step = ? WHERE user_id = ?').bind(JSON.stringify(hashes), step, user.id).run();
+    return json({ recoveryCodes: codes });
+  }
+  if (path === '/api/auth/totp/disable' && method === 'POST') {
+    const body = await readJson<{ password?: string }>(req);
+    if (!(await verifyPassword(String(body.password || '').trim(), user.password_salt, user.password_hash))) {
+      throw new HttpError(400, 'كلمة المرور غير صحيحة.');
+    }
+    await db.prepare('DELETE FROM totp WHERE user_id = ?').bind(user.id).run();
+    return json({ ok: true });
+  }
+  throw new HttpError(404, 'المسار غير موجود.');
 }
 
 async function handleChangeOwnPassword(req: Request, db: D1Database, user: UserRow, tokenHash: string) {
@@ -328,7 +396,9 @@ async function handleChangeOwnPassword(req: Request, db: D1Database, user: UserR
 
 async function listUsers(db: D1Database) {
   const { results } = await db.prepare('SELECT * FROM staff_users ORDER BY created_at, name').all<UserRow>();
-  return results.map(publicUser);
+  const twoFa = await db.prepare('SELECT user_id FROM totp WHERE enabled = 1').all<{ user_id: string }>();
+  const on = new Set((twoFa.results || []).map(r => r.user_id));
+  return results.map(u => ({ ...publicUser(u), twoFactor: on.has(u.id) }));
 }
 
 async function activeAdminsExcept(db: D1Database, id: string): Promise<number> {
@@ -789,6 +859,13 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ ok: true, needsSetup: (await countUsers(db)) === 0 });
   }
   if (path === '/api/setup' && method === 'POST') return handleSetup(req, db);
+  // صفحة المشترك العامة: الرابط الموقّع هو الصلاحية
+  const portalMatch = /^\/api\/public\/account\/([^/]+)\/([0-9a-f]+)$/.exec(path);
+  if (portalMatch && method === 'GET') {
+    const acc = await portalAccount(db, decodeURIComponent(portalMatch[1]), portalMatch[2]);
+    if (!acc) throw new HttpError(404, 'الرابط غير صالح أو منتهي.');
+    return json(acc);
+  }
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(req, db);
   // نص إشعار الخلفية: عام لكنه مرتبط بجهاز مسجّل (هاش عنوان الاشتراك غير القابل للتخمين) ويحوي أرقاماً فقط
   if (path === '/api/push/digest' && method === 'GET') {
@@ -807,6 +884,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ ok: true });
   }
   if (path === '/api/auth/password' && method === 'POST') return handleChangeOwnPassword(req, db, user, tokenHash);
+  if (path.startsWith('/api/auth/totp')) return handleTotp(req, db, user, path, method);
 
   // الموظف الملزم بتغيير كلمة المرور لا يصل للبيانات قبل تغييرها
   if (user.must_change_password) throw new HttpError(403, 'يجب تغيير كلمة المرور أولاً.');
@@ -816,6 +894,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const userMatch = /^\/api\/users\/([^/]+)$/.exec(path);
   if (userMatch && method === 'PUT') { requireAdmin(user); return handleUpdateUser(req, db, user, decodeURIComponent(userMatch[1])); }
   if (userMatch && method === 'DELETE') { requireAdmin(user); return handleDeleteUser(db, user, decodeURIComponent(userMatch[1])); }
+  const totpReset = /^\/api\/users\/([^/]+)\/totp$/.exec(path);
+  if (totpReset && method === 'DELETE') {
+    requireAdmin(user);
+    await db.prepare('DELETE FROM totp WHERE user_id = ?').bind(decodeURIComponent(totpReset[1])).run();
+    return json({ ok: true });
+  }
 
   if (path.startsWith('/api/push/')) {
     if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'الإشعارات مخصصة للمدير والمحاسب.');
@@ -835,6 +919,25 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/push/test' && method === 'POST') return json({ results: await sendTestToUser(db, user.id) });
   }
   if (path === '/api/audit' && method === 'GET') { requireAdmin(user); return handleAudit(url, db); }
+  if (path === '/api/towers/status' && method === 'POST') {
+    if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
+    const body = await readJson<{ down?: unknown }>(req);
+    return json(await reportTowers(db, Array.isArray(body.down) ? body.down.map(String) : []));
+  }
+  if (path === '/api/portal/sigs' && method === 'GET') {
+    if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
+    return json({ sigs: await portalSigs(db) });
+  }
+  if (path === '/api/portal/rotate' && method === 'POST') { requireAdmin(user); await rotatePortalSecret(db); return json({ ok: true }); }
+  if (path === '/api/backups' && method === 'GET') { requireAdmin(user); return json({ backups: await listBackups(db) }); }
+  if (path === '/api/backups' && method === 'POST') { requireAdmin(user); return json({ backup: await createBackup(db, 'manual') }); }
+  const backupMatch = /^\/api\/backups\/(\d+)$/.exec(path);
+  if (backupMatch && method === 'GET') {
+    requireAdmin(user);
+    const text = await readBackup(db, Number(backupMatch[1]));
+    if (text === null) throw new HttpError(404, 'النسخة غير موجودة.');
+    return new Response(text, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  }
   if (path === '/api/sync' && method === 'GET') return handlePull(url, db, user.role);
   if (path === '/api/sync' && method === 'POST') return handlePush(req, db, user);
   if (path === '/api/ai/chat' && method === 'POST') return handleAdvisorChat(req, env, user);
@@ -862,6 +965,8 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil((async () => {
       await ensureSchema(env.DB);
+      // النسخة الاحتياطية أولاً: لا تتأثر إن فشلت الإشعارات
+      try { console.log('daily backup', JSON.stringify(await createBackup(env.DB, 'auto'))); } catch (e) { console.error('backup failed', e); }
       console.log('daily push', JSON.stringify(await runDailyPush(env.DB)));
     })());
   },

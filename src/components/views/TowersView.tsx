@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useEscapeKey } from '../ui/useEscapeKey';
 import { Expense, PaymentRecord, Subscriber, SystemSettings, TowerPoint } from '../../types/isp';
+import { getTowerState, subscribeTowers } from '../../utils/towerMonitor';
 import { expensesByTower } from '../../utils/expenses';
 import { todayStr } from '../../utils/dates';
 import { formatCurrency } from '../../utils/storage';
@@ -246,6 +247,7 @@ export const TowersView: React.FC<TowersViewProps> = ({
                     <td className="py-3 px-3 min-w-[220px]">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className={`font-bold text-sm ${isNone ? 'text-amber-300' : 'text-white'}`}>{s.name}</span>
+                        {s.tower?.monitorHost && <TowerStatusChip id={s.tower.id} />}
                         {!s.registered && !isNone && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800">غير مسجل</span>
                         )}
@@ -387,4 +389,16 @@ export const TowersView: React.FC<TowersViewProps> = ({
       )}
     </div>
   );
+};
+
+/** حالة جهاز البرج من مراقبة تطبيق ويندوز */
+const TowerStatusChip: React.FC<{ id: string }> = ({ id }) => {
+  const mon = React.useSyncExternalStore(subscribeTowers, getTowerState);
+  const st = mon.status[id];
+  if (!mon.active) return <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400" title="المراقبة تعمل عندما يكون تطبيق ويندوز مفتوحاً في المحل">مراقبة من تطبيق ويندوز</span>;
+  if (!st) return <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400">جارٍ الفحص…</span>;
+  const since = new Date(st.since).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
+  return st.up
+    ? <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-500/40">● يعمل{st.ms !== undefined ? ` • ${st.ms} ms` : ''}</span>
+    : <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-200 border border-rose-500/40">● لا يستجيب منذ {since}</span>;
 };

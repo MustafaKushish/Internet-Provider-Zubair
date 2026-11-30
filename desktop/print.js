@@ -5,6 +5,7 @@
 const { BrowserWindow, ipcMain } = require('electron');
 const net = require('net');
 const { toMonoRaster, trimBottom, buildJob, isPrivateIPv4 } = require('./escpos');
+const { checkHosts } = require('./probe');
 
 const DOTS_PER_CSS_PX = 203 / 96; // 203 dpi ↔ 96 px لكل إنش: 72 مم = 576 نقطة
 const WIDTHS = new Set([384, 576]);  // 58 مم / 80 مم
@@ -69,6 +70,9 @@ function registerPrintIpc(isInternal) {
       (ok, reason) => resolve(ok ? { ok: true } : { ok: false, error: reason || 'فشلت الطباعة' }),
     );
   }));
+
+  // مراقبة الأبراج: عناوين محلية فقط
+  ipcMain.handle('kashish:check-hosts', async (e, hosts) => (allowed(e) ? checkHosts(hosts) : {}));
 
   ipcMain.handle('kashish:print-network', async (e, opts) => {
     if (!allowed(e)) return { ok: false, error: 'غير مسموح' };

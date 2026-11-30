@@ -68,6 +68,8 @@ export interface DesktopBridge {
   listPrinters(): Promise<DesktopPrinter[]>;
   printWindows(o: { deviceName?: string }): Promise<PrintResult>;
   printNetwork(o: { host: string; port: number; widthDots: number; htmls: string[] }): Promise<PrintResult>;
+  /** من الإصدار 1.2: فحص أجهزة الأبراج في الشبكة المحلية */
+  checkHosts?(hosts: string[]): Promise<Record<string, { up: boolean; ms: number }>>;
 }
 
 export function desktopBridge(): DesktopBridge | null {

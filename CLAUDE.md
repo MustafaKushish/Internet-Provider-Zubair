@@ -88,6 +88,21 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - `worker/index.ts` — Cloudflare Worker + D1: auth (PBKDF2), roles, sync, audit log. `worker/advisor.ts` — AI advisor. UI = floating button bottom-right `components/AdvisorFab.tsx` (lazy `AdvisorPanel` in `views/AdvisorView.tsx`, chat stays alive when closed; bottom-left is the sync badge; `canUseAdvisor` in `shared/access.ts`). It is no page/tab anymore.
 - Developer credit (advertising), Arabic: «تصميم وتطوير: Code Kontor» → https://codekontor.net in `components/PoweredBy.tsx` (`DEVELOPER`):
   app footer, login/lock screen and a text line at the bottom of the bon. Keep it.
+- Server backups: `worker/backup.ts` (tables `backups` + `backup_chunks`, gzip via CompressionStream, 800 KB chunks, keep 14).
+  Daily cron runs `createBackup('auto')` before the push digest; `/api/backups` (admin: list, POST = now, `/:id` = JSON in the
+  manual-backup format, so the normal restore button works; no staff password hashes). UI `ServerBackupsCard` in Settings.
+- Customer portal (no login): `/k/<id>/<sig>` → `components/CustomerPortal.tsx` (route in `main.tsx`), data from public
+  `/api/public/account/:id/:sig` (`worker/portal.ts`: HMAC-SHA256 with `meta.portal_secret`, 80-bit sig; returns name, plan, expiry,
+  debt via `remainingDebtOf`, Qi info; **never phone/username/password**). Office fetches `/api/portal/sigs` into `utils/portal.ts`
+  (cache) so templates stay sync: variable `{رابط_الحساب}`; line disappears without a sig. Admin `/api/portal/rotate` revokes all links.
+- Tower monitoring: `TowerPoint.monitorHost` (private IPv4). The Windows app (`desktop/probe.js`, bridge `checkHosts`, app 1.2.0) does a
+  TCP probe (port 80, then 8291; connect or refused = alive). `hooks/useTowerMonitor` checks every 2 min, pure `utils/towerMonitor.ts`
+  (`applyCheck`: down only after 2 failed checks), notify + bell group `tower`, chip in `TowersView`. On change it POSTs
+  `/api/towers/status` → `reportTowers` (meta `tower_alert`) pushes admins on a newly down tower; the digest shows it for 30 min.
+- Two-factor login (optional per account): `worker/totp.ts` (RFC 6238 SHA-1, ±1 step, replay blocked via `last_step`, 8 one-time
+  recovery codes stored as SHA-256). Login returns `{totpRequired:true}` 401 → `LockScreen`/`UserLoginModal` show the code field
+  (`ApiError.data`). `/api/auth/totp` (status, setup, enable, disable with password); admin `DELETE /api/users/:id/totp` resets.
+  UI `TwoFactorCard` in Settings, «2FA» badge + reset in users list. Failed codes count as login failures (lockout).
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

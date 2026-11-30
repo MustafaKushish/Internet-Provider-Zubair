@@ -89,7 +89,8 @@ import { QuickSearch } from './components/QuickSearch';
 import { SubscriberProfile } from './components/SubscriberProfile';
 import { DataHealthPanel } from './components/DataHealthPanel';
 import { backupReminderDue, daysSinceBackup, downloadFullBackup, snoozeBackupReminder } from './utils/backup';
-import { authApi, usersApi, getToken, setToken, setRemembered, isRemembered, ApiError, PREVIEW_MODE } from './sync/api';
+import { authApi, usersApi, getToken, setToken, setRemembered, isRemembered, ApiError, PREVIEW_MODE, apiRequest } from './sync/api';
+import { setPortalSigs } from './utils/portal';
 import { refreshPush } from './utils/push';
 import { useCloudSync } from './sync/useCloudSync';
 
@@ -105,6 +106,8 @@ import { applyDebtAdjustment, buildPayment, buildRenewal, reversePayment, type R
 import { pendingReferrals } from './utils/marketing';
 import { planAlertCount } from './utils/marketingPlan';
 import { buildAlerts } from './utils/alerts';
+import { downTowerNames, getTowerState, subscribeTowers } from './utils/towerMonitor';
+import { useTowerMonitor } from './hooks/useTowerMonitor';
 import { DebtModal } from './components/DebtModal';
 import { appConfirm, notify } from './components/ui/Dialogs';
 
@@ -413,6 +416,15 @@ export default function App() {
   useEffect(() => {
     if (!isLocked && !PREVIEW_MODE && currentUser.role !== 'technician') void refreshPush();
   }, [isLocked, currentUser.id]);
+
+  // روابط صفحة المشترك في رسائل الواتساب: التواقيع من الخادم (للمكتب فقط)، تُحدَّث عند تغيّر عدد المشتركين
+  useEffect(() => {
+    if (isLocked || PREVIEW_MODE || currentUser.role === 'technician') return;
+    const t = setTimeout(() => {
+      apiRequest<{ sigs: Record<string, string> }>('/api/portal/sigs').then(r => setPortalSigs(r.sigs)).catch(() => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [isLocked, currentUser.id, subscribers.length]);
 
   // Automatically check and trigger browser notifications for subscribers about to expire if permission granted
   useEffect(() => {
@@ -1087,12 +1099,16 @@ export default function App() {
   // الجرس وتثبيت التطبيق (الرأس وصفحة «المزيد»)
   const device = useDeviceActions(currentUser, () => checkAndTriggerExpiryNotifications(subscribers, settings, true));
   // نافذة الجرس: تنبيهات مجمّعة حسب ما يحق للمستخدم رؤيته
+  const towerMon = React.useSyncExternalStore(subscribeTowers, getTowerState);
+  useTowerMonitor(towerPoints, !isLocked && currentUser.role !== 'technician');
+  const downTowers = React.useMemo(() => downTowerNames(towerMon.status, towerPoints), [towerMon.status, towerPoints]);
   const bellAlerts = React.useMemo(() => buildAlerts(subscribers, tickets, {
     today: todayStr(),
     warningDays: settings.warningDaysBeforeExpiry || 3,
     showMoney: currentUser.role !== 'technician',
     planItems: settings.marketingPlan,
-  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role]);
+    downTowers,
+  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers]);
   const openWhatsApp = (sub: Subscriber, tab?: 'debt' | 'expired' | 'expiry') => {
     setSubscriberForWhatsApp(sub);
     setWhatsAppDefaultTab(tab || (getRemainingDebt(sub) > 0 ? 'debt' : getDaysRemaining(sub.expiryDate) < 0 ? 'expired' : 'expiry'));

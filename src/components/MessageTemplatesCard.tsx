@@ -6,6 +6,9 @@ import {
   type MessageTemplates, type TemplateKey,
 } from '../utils/messageTemplates';
 import { toLocalDateStr } from '../utils/dates';
+import { PREVIEW_MODE, apiRequest } from '../sync/api';
+import { setPortalSigs } from '../utils/portal';
+import { appConfirm, notify } from './ui/Dialogs';
 
 /** مشترك تجريبي للمعاينة عندما لا يوجد مشتركون */
 function sampleSubscriber(): Subscriber {
@@ -132,6 +135,19 @@ export const MessageTemplatesCard: React.FC<{
             </label>
           )}
         </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-700 p-3 text-sm text-slate-300 space-y-2">
+        <p><b className="text-slate-100">{'{رابط_الحساب}'}</b>: رابط شخصي لكل مشترك يفتح صفحة فيها تاريخ الانتهاء والمتبقي وطريقة الدفع، بدون دخول. لا يظهر فيها الهاتف ولا اسم المستخدم.</p>
+        <button type="button" disabled={PREVIEW_MODE} onClick={async () => {
+          if (!(await appConfirm('ستتوقف كل روابط الحساب المرسلة سابقاً عن العمل، وتُرسل الروابط الجديدة مع الرسائل القادمة. متابعة؟', { confirmLabel: 'ألغِ الروابط القديمة' }))) return;
+          try {
+            await apiRequest('/api/portal/rotate', { method: 'POST', body: {} });
+            const r = await apiRequest<{ sigs: Record<string, string> }>('/api/portal/sigs');
+            setPortalSigs(r.sigs);
+            notify('تم إلغاء الروابط القديمة.', 'success');
+          } catch (e) { notify((e as Error).message, 'error'); }
+        }} className="h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-sm text-slate-200 cursor-pointer">ألغِ كل روابط الحساب القديمة</button>
       </div>
 
       <div className="flex justify-end">

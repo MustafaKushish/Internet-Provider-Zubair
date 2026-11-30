@@ -141,6 +141,7 @@ export interface TowerPoint {
   location?: string;
   notes?: string;
   ipRange?: string;
+  monitorHost?: string; // عنوان IP محلي لجهاز البرج: تطبيق ويندوز في المحل يفحصه ويبلّغ عند التوقف
 }
 
 /** مصروف تشغيلي (إيجار برج، مولد، رواتب…) لحساب صافي الربح الحقيقي */
@@ -238,5 +239,6 @@ export interface StaffUser {
   createdAt: string;
   lastLogin?: string;
   mustChangePassword?: boolean; // إجبار تغيير كلمة المرور عند أول دخول
+  twoFactor?: boolean;          // الدخول بخطوتين مفعّل (من الخادم، للعرض فقط)
 }
 

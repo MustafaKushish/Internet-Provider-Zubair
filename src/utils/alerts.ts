@@ -7,7 +7,7 @@ import { getDaysRemaining } from './storage';
  * تنبيهات «الآن» في نافذة الجرس: مجمّعة (سطر لكل نوع، لا سطر لكل مشترك) حتى تبقى النافذة مرتبة.
  * دالة صرفة (مختبرة). المفتاح يتغير مع اليوم والعدد، فيظهر التنبيه «جديداً» عند تغيّره فقط.
  */
-export type AlertKind = 'expired' | 'expiring' | 'promise' | 'ticket' | 'plan';
+export type AlertKind = 'tower' | 'expired' | 'expiring' | 'promise' | 'ticket' | 'plan';
 export type AlertTone = 'danger' | 'warning' | 'info';
 
 export interface AlertGroup {
@@ -29,7 +29,7 @@ const preview = (names: string[]) => names.slice(0, 3).join('، ') + (names.leng
 export function buildAlerts(
   subscribers: Subscriber[],
   tickets: SupportTicket[],
-  opts: { today: string; warningDays: number; showMoney: boolean; planItems?: PlanItem[] },
+  opts: { today: string; warningDays: number; showMoney: boolean; planItems?: PlanItem[]; downTowers?: string[] },
 ): AlertGroup[] {
   const expired: string[] = [];
   const expiring: string[] = [];
@@ -48,6 +48,9 @@ export function buildAlerts(
 
   const out: AlertGroup[] = [];
   const k = (kind: string, n: number) => `${kind}:${opts.today}:${n}`;
+  const down = opts.downTowers || [];
+  if (down.length) out.push({ key: `tower:${opts.today}:${down.join('|')}`, kind: 'tower', tone: 'danger', count: down.length, tab: 'towers',
+    title: down.length === 1 ? 'برج لا يستجيب' : `${nAr(down.length, 'أبراج', 'برجاً')} لا تستجيب`, detail: preview(down) });
   if (expired.length) out.push({ key: k('expired', expired.length), kind: 'expired', tone: 'danger', count: expired.length, tab: 'home',
     title: expired.length === 1 ? 'اشتراك انتهى أمس' : `${nAr(expired.length, 'اشتراكات', 'اشتراكاً')} انتهت أمس`, detail: preview(expired) });
   if (expiring.length) out.push({ key: k('expiring', expiring.length), kind: 'expiring', tone: 'warning', count: expiring.length, tab: 'home',
