@@ -219,6 +219,13 @@ Der Beleg ist ein Thermo-Bon (80 oder 58 mm). Standard sind **2 Kopien**: «نس
 - **Browser:** Browser erlauben kein Drucken ohne Fenster. Alle Kopien kommen in **einem** Druckfenster; dort den Xprinter wählen
   und „Kopf- und Fußzeilen“ ausschalten. Mit Chrome/Edge-Start-Option `--kiosk-printing` druckt der Browser ohne Fenster auf den Standarddrucker.
 
+## Automatische Datensicherung
+
+Jede Nacht (07:00 Bagdad) speichert der Server eine komplette, komprimierte Sicherung (Abonnenten, Belege, Tickets, Türme,
+Ausgaben, Einstellungen) in der Datenbank; die letzten 14 bleiben erhalten. Unter **Einstellungen → «نسخ تلقائية على الخادم»**:
+Liste der Sicherungen, «نزّل» (JSON-Datei, mit «استعادة نسخة احتياطية» einspielbar) und «خذ نسخة الآن».
+Passwörter der Mitarbeiter sind nicht enthalten.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

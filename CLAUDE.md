@@ -88,6 +88,9 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - `worker/index.ts` — Cloudflare Worker + D1: auth (PBKDF2), roles, sync, audit log. `worker/advisor.ts` — AI advisor. UI = floating button bottom-right `components/AdvisorFab.tsx` (lazy `AdvisorPanel` in `views/AdvisorView.tsx`, chat stays alive when closed; bottom-left is the sync badge; `canUseAdvisor` in `shared/access.ts`). It is no page/tab anymore.
 - Developer credit (advertising), Arabic: «تصميم وتطوير: Code Kontor» → https://codekontor.net in `components/PoweredBy.tsx` (`DEVELOPER`):
   app footer, login/lock screen and a text line at the bottom of the bon. Keep it.
+- Server backups: `worker/backup.ts` (tables `backups` + `backup_chunks`, gzip via CompressionStream, 800 KB chunks, keep 14).
+  Daily cron runs `createBackup('auto')` before the push digest; `/api/backups` (admin: list, POST = now, `/:id` = JSON in the
+  manual-backup format, so the normal restore button works; no staff password hashes). UI `ServerBackupsCard` in Settings.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

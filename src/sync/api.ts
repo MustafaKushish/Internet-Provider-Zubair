@@ -1,7 +1,7 @@
 import { StaffUser } from '../types/isp';
 
 // عنوان الخادم: نفس الموقع افتراضياً، ويمكن تغييره عند البناء عبر VITE_API_BASE
-const API_BASE: string = (import.meta as any).env?.VITE_API_BASE || '';
+export const API_BASE: string = (import.meta as any).env?.VITE_API_BASE || '';
 const TOKEN_KEY = 'sas_plus_api_token_v1';
 
 /**

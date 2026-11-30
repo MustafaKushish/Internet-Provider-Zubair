@@ -8,6 +8,7 @@
  */
 
 import { handleAdvisorChat, advisorStatus } from './advisor';
+import { BACKUP_SCHEMA, createBackup, listBackups, readBackup } from './backup';
 import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
@@ -89,6 +90,7 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at)`,
   ...PUSH_SCHEMA,
+  ...BACKUP_SCHEMA,
   `CREATE TABLE IF NOT EXISTS ai_usage (
     user_id TEXT NOT NULL,
     day TEXT NOT NULL,
@@ -835,6 +837,15 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/push/test' && method === 'POST') return json({ results: await sendTestToUser(db, user.id) });
   }
   if (path === '/api/audit' && method === 'GET') { requireAdmin(user); return handleAudit(url, db); }
+  if (path === '/api/backups' && method === 'GET') { requireAdmin(user); return json({ backups: await listBackups(db) }); }
+  if (path === '/api/backups' && method === 'POST') { requireAdmin(user); return json({ backup: await createBackup(db, 'manual') }); }
+  const backupMatch = /^\/api\/backups\/(\d+)$/.exec(path);
+  if (backupMatch && method === 'GET') {
+    requireAdmin(user);
+    const text = await readBackup(db, Number(backupMatch[1]));
+    if (text === null) throw new HttpError(404, 'النسخة غير موجودة.');
+    return new Response(text, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  }
   if (path === '/api/sync' && method === 'GET') return handlePull(url, db, user.role);
   if (path === '/api/sync' && method === 'POST') return handlePush(req, db, user);
   if (path === '/api/ai/chat' && method === 'POST') return handleAdvisorChat(req, env, user);
@@ -862,6 +873,8 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil((async () => {
       await ensureSchema(env.DB);
+      // النسخة الاحتياطية أولاً: لا تتأثر إن فشلت الإشعارات
+      try { console.log('daily backup', JSON.stringify(await createBackup(env.DB, 'auto'))); } catch (e) { console.error('backup failed', e); }
       console.log('daily push', JSON.stringify(await runDailyPush(env.DB)));
     })());
   },
