@@ -111,6 +111,9 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   `loanedDevicesOf`, `sortLeads`, `demandByArea`). Pages `DevicesView` (المزيد) and `LeadsView` (المشتركون group). Lead → «حوّل إلى
   مشترك» opens `SubscriberModal` with `prefill` and marks the lead installed on save. Archiving warns about loaned devices; profile
   lists the subscriber's devices; bell group `lead` for appointments due. Both are in sync, undo, backups and restore.
+- Map: `lat`/`lng` on `Subscriber` and `TowerPoint`, set via `LocationField` (GPS «موقعي الحالي» or pasted map link / coordinates,
+  pure `utils/geo.ts` `parseLatLng`). Page `MapView` (tab `map`, all roles, lazy Leaflet + OSM tiles, circle markers coloured by
+  status, ring = open ticket, red tower = down from tower monitoring; popups built with DOM, never HTML from data; «الطريق» link).
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

@@ -263,6 +263,13 @@ Jeder, der nach Internet fragt: Name, Telefon, Gegend, nächster Turm, Installat
 fällige Termine stehen oben und in der Glocke. «حوّل إلى مشترك» öffnet das Formular für einen neuen Abonnenten schon ausgefüllt.
 Die Übersicht «أين يكثر الطلب» zeigt, in welcher Gegend sich ein neuer Turm lohnt.
 
+## Karte («الخريطة», unter المزيد)
+
+Beim Kunden und beim Turm (Bearbeiten) **«موقعي الحالي»** antippen (GPS des Handys, am besten beim Installieren) oder einen
+Google-Maps-Link bzw. Koordinaten einfügen. Die Karte zeigt Türme (rot = antwortet nicht), Kunden in Statusfarben
+(grün aktiv, gelb läuft bald ab, rot abgelaufen) und einen roten Ring bei offenem Ticket. Antippen → «الملف» (Profil) oder
+«الطريق» (Navigation mit Google Maps). Ebenen lassen sich ein- und ausblenden.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

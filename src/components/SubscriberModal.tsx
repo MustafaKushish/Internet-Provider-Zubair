@@ -5,6 +5,8 @@ import { getRemainingDebt } from '../utils/storage';
 import { Subscriber, UpstreamProvider, StaffUser } from '../types/isp';
 import { X, Key, Eye, EyeOff, Sparkles, Calendar, DollarSign, TowerControl, Phone, User, ShieldCheck, Wrench } from 'lucide-react';
 import { BackButton } from './ui/BackButton';
+import { LocationField } from './LocationField';
+import { hasLocation, type LatLng } from '../utils/geo';
 import { bestNewCustomerOffer, type Promotion } from '../../shared/promotions';
 
 interface SubscriberModalProps {
@@ -55,6 +57,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
   const [macAddress, setMacAddress] = useState('');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const [loc, setLoc] = useState<LatLng | null>(null);
   const [referredByName, setReferredByName] = useState('');
   const [switched, setSwitched] = useState(false);
   const [switchedFrom, setSwitchedFrom] = useState('');
@@ -80,6 +83,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       setMacAddress(subscriberToEdit.macAddress || '');
       setAddress(subscriberToEdit.address || '');
       setNotes(subscriberToEdit.notes || '');
+      setLoc(hasLocation(subscriberToEdit) ? { lat: subscriberToEdit.lat, lng: subscriberToEdit.lng } : null);
       setSwitched(!!subscriberToEdit.switchedFrom);
       setSwitchedFrom(subscriberToEdit.switchedFrom && subscriberToEdit.switchedFrom !== 'شبكة أخرى' ? subscriberToEdit.switchedFrom : '');
     } else {
@@ -119,6 +123,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       setSwitched(false);
       setSwitchedFrom('');
       setApplyOffer(true);
+      setLoc(null);
       if (prefill) {
         if (prefill.name) setName(prefill.name);
         if (prefill.phone) setPhone(prefill.phone);
@@ -215,6 +220,8 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       macAddress: macAddress.trim(),
       address: address.trim(),
       notes: notes.trim(),
+      lat: loc?.lat,
+      lng: loc?.lng,
       lastPaymentDate: paidAmount > 0 ? (subscriberToEdit?.lastPaymentDate || startDate) : undefined,
       referredBy: referrer?.id,
       switchedFrom: switched ? (switchedFrom.trim() || 'شبكة أخرى') : undefined,
@@ -648,6 +655,10 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
                   />
                 </div>
               )}
+            </div>
+
+            <div className="sm:col-span-4">
+              <LocationField value={loc} onChange={setLoc} label="موقع المشترك على الخريطة (للفني والملاحة)" />
             </div>
 
             <div className="sm:col-span-4">

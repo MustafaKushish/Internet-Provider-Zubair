@@ -135,7 +135,9 @@ const viewLoaders = {
   AuditLogView: () => import('./components/views/AuditLogView').then(m => ({ default: m.AuditLogView })),
   DevicesView: () => import('./components/views/DevicesView').then(m => ({ default: m.DevicesView })),
   LeadsView: () => import('./components/views/LeadsView').then(m => ({ default: m.LeadsView })),
+  MapView: () => import('./components/views/MapView').then(m => ({ default: m.MapView })),
 };
+const MapView = React.lazy(viewLoaders.MapView);
 const DevicesView = React.lazy(viewLoaders.DevicesView);
 const LeadsView = React.lazy(viewLoaders.LeadsView);
 const HomeView = React.lazy(viewLoaders.HomeView);
@@ -1607,6 +1609,9 @@ export default function App() {
           />
         )}
 
+        {safeActiveTab === 'map' && (
+          <MapView subscribers={subscribers} towers={towerPoints} tickets={tickets} onOpenProfile={(sub) => setProfileSubscriberId(sub.id)} />
+        )}
         {safeActiveTab === 'devices' && (
           <DevicesView
             devices={devices}

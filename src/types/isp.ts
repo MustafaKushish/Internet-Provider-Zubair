@@ -48,6 +48,8 @@ export interface Subscriber {
   debtLog?: DebtAdjustment[]; // سجل تعديلات/إعفاءات الدين اليدوية (للمدير فقط)
   installmentPlan?: InstallmentPlan; // خطة تقسيط الدين القديم (ينشئها المدير فقط)
   source?: 'import';       // أُضيف من ملف إكسل (لا يُحسب كمشترك جديد في التقارير)
+  lat?: number;            // موقع المشترك (للخريطة والملاحة)
+  lng?: number;
   archived?: boolean;      // مشترك غادر: خارج القوائم والإحصائيات والتذكيرات (المدير فقط)
   archivedAt?: string;
   archivedBy?: string;
@@ -141,6 +143,8 @@ export interface TowerPoint {
   location?: string;
   notes?: string;
   ipRange?: string;
+  lat?: number;
+  lng?: number;
   monitorHost?: string; // عنوان IP محلي لجهاز البرج: تطبيق ويندوز في المحل يفحصه ويبلّغ عند التوقف
 }
 
