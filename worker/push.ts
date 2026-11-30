@@ -5,7 +5,7 @@
  * - المتصفح يستيقظ (حتى لو كان التطبيق مغلقاً أو مقفلاً) ويجلب النص من /api/push/digest
  * - مفاتيح VAPID تُنشأ تلقائياً عند أول استخدام وتُحفظ في جدول meta
  */
-import { baghdadToday, computeDigest, digestText, worthSending, type Digest, type DigestSubscriber } from '../shared/digest';
+import { baghdadToday, computeDigest, computeMonthly, digestText, monthlyText, previousMonth, worthSending, type Digest, type DigestSubscriber, type MonthlySummary } from '../shared/digest';
 import { generateVapidKeys, vapidAuthorization, type VapidKeys } from '../shared/vapid';
 
 export const PUSH_SCHEMA = [
@@ -181,4 +181,28 @@ export async function runDailyPush(db: D1Database): Promise<{ sent: number; skip
   const keys = await getVapid(db), subject = await subjectFor(db);
   const codes = await Promise.all(results.map(r => sendTickle(db, keys, r, subject)));
   return { sent: codes.filter(c => c >= 200 && c < 300).length, skipped: null };
+}
+
+// ---------- التقرير الشهري: أول كل شهر (بتوقيت بغداد) مرة واحدة ----------
+async function loadAll(db: D1Database, collection: string): Promise<any[]> {
+  const { results } = await db.prepare('SELECT data FROM records WHERE collection = ? AND deleted = 0').bind(collection).all<{ data: string }>();
+  return (results || []).map(r => { try { return JSON.parse(r.data); } catch { return {}; } });
+}
+
+export async function monthlySummary(db: D1Database, month: string): Promise<{ summary: MonthlySummary; ispName: string }> {
+  const [payments, expenses, subs] = await Promise.all([loadAll(db, 'payments'), loadAll(db, 'expenses'), loadAll(db, 'subscribers')]);
+  const { ispName } = await loadDigest(db);
+  return { summary: computeMonthly(month, payments, expenses, subs), ispName };
+}
+
+/** يعيد true إذا أُرسل تقرير الشهر اليوم */
+export async function runMonthlyPush(db: D1Database, today = baghdadToday()): Promise<boolean> {
+  if (!today.endsWith('-01')) return false;
+  const month = previousMonth(today);
+  if ((await readMeta(db, 'monthly_sent')) === month) return false;
+  const { summary, ispName } = await monthlySummary(db, month);
+  const t = monthlyText(summary, ispName);
+  await db.prepare(`INSERT INTO meta (key, value) VALUES ('monthly_sent', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(month).run();
+  await sendLiveAlert(db, t.title, t.body, 12 * 3600_000);
+  return true;
 }

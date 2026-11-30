@@ -270,6 +270,12 @@ Google-Maps-Link bzw. Koordinaten einfügen. Die Karte zeigt Türme (rot = antwo
 (grün aktiv, gelb läuft bald ab, rot abgelaufen) und einen roten Ring bei offenem Ticket. Antippen → «الملف» (Profil) oder
 «الطريق» (Navigation mit Google Maps). Ebenen lassen sich ein- und ausblenden.
 
+## Monatsbericht per Push
+
+Am 1. jedes Monats (07:00 Bagdad) bekommen Admin und Buchhalter statt der täglichen Meldung einen Push mit den Zahlen des
+Vormonats: Einnahmen und Anzahl Belege, Reingewinn (Einnahmen − Einkaufskosten − Ausgaben), Ausgaben, neue Kunden und offene
+Schulden. Den ausführlichen Bericht zum Drucken gibt es weiter unter المال → التقارير.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

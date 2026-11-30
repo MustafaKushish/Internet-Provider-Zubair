@@ -14,7 +14,7 @@ import { TOTP_SCHEMA, newRecoveryCodes, newSecret, normalizeRecovery, otpauthUri
 import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
-import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , reportTowers, sendLiveAlert } from './push';
+import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , monthlySummary, reportTowers, runMonthlyPush, sendLiveAlert } from './push';
 
 export interface Env {
   DB: D1Database;
@@ -968,6 +968,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const body = await readJson<{ down?: unknown }>(req);
     return json(await reportTowers(db, Array.isArray(body.down) ? body.down.map(String) : []));
   }
+  if (path === '/api/reports/monthly' && method === 'GET') {
+    if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
+    const month = url.searchParams.get('month') || '';
+    if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'الشهر بصيغة YYYY-MM.');
+    return json((await monthlySummary(db, month)).summary);
+  }
   if (path === '/api/portal/sigs' && method === 'GET') {
     if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
     return json({ sigs: await portalSigs(db) });
@@ -1011,7 +1017,11 @@ export default {
       await ensureSchema(env.DB);
       // النسخة الاحتياطية أولاً: لا تتأثر إن فشلت الإشعارات
       try { console.log('daily backup', JSON.stringify(await createBackup(env.DB, 'auto'))); } catch (e) { console.error('backup failed', e); }
-      console.log('daily push', JSON.stringify(await runDailyPush(env.DB)));
+      // أول الشهر: التقرير الشهري بدل الملخص اليومي (نبضة واحدة فقط)
+      let monthly = false;
+      try { monthly = await runMonthlyPush(env.DB); } catch (e) { console.error('monthly failed', e); }
+      if (monthly) console.log('monthly report sent');
+      else console.log('daily push', JSON.stringify(await runDailyPush(env.DB)));
     })());
   },
 };

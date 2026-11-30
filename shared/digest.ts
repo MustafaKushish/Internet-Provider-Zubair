@@ -57,3 +57,54 @@ export function digestText(d: Digest, ispName = 'أولاد كشيش'): { title:
     body: parts.length ? parts.join(' • ') : 'لا توجد اشتراكات تنتهي قريباً. الإشعارات تعمل ✅',
   };
 }
+
+// ---------- التقرير الشهري (إشعار أول كل شهر) ----------
+
+export interface MonthlySummary {
+  month: string;        // YYYY-MM
+  revenue: number;      // مقبوضات الوصولات
+  cost: number;         // كلفة الجملة المرتبطة بالوصولات
+  expenses: number;     // المصاريف التشغيلية
+  profit: number;       // الصافي = المقبوضات − الكلفة − المصاريف
+  receipts: number;
+  newSubscribers: number;
+  debtTotal: number;    // الديون الحالية
+  debtors: number;
+}
+
+/** الشهر السابق لتاريخ بغداد (YYYY-MM) */
+export function previousMonth(today: string): string {
+  const [y, m] = today.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+
+export function computeMonthly(
+  month: string,
+  payments: Array<{ date?: string; amount?: number; costAmount?: number }>,
+  expenses: Array<{ date?: string; amount?: number }>,
+  subs: Array<DigestSubscriber & { createdAt?: string; startDate?: string }>,
+): MonthlySummary {
+  const inMonth = (d?: string) => typeof d === 'string' && d.slice(0, 7) === month;
+  let revenue = 0, cost = 0, receipts = 0, exp = 0;
+  for (const p of payments) if (inMonth(p.date)) { revenue += Number(p.amount) || 0; cost += Number(p.costAmount) || 0; receipts++; }
+  for (const e of expenses) if (inMonth(e.date)) exp += Number(e.amount) || 0;
+  const live = subs.filter(s => !s.archived);
+  const newSubscribers = live.filter(s => inMonth(s.createdAt || s.startDate)).length;
+  const d = computeDigest(live, 0, `${month}-01`);
+  return { month, revenue, cost, expenses: exp, profit: revenue - cost - exp, receipts, newSubscribers, debtTotal: d.debtTotal, debtors: d.debtors };
+}
+
+export function monthlyText(m: MonthlySummary, ispName = 'أولاد كشيش'): { title: string; body: string } {
+  const f = (n: number) => `${Math.round(n).toLocaleString('en-US')} د.ع`;
+  const [y, mm] = m.month.split('-');
+  return {
+    title: `📊 تقرير ${ispName} لشهر ${Number(mm)}/${y}`,
+    body: [
+      `المقبوضات: ${f(m.revenue)} (${m.receipts} وصل)`,
+      `الصافي: ${f(m.profit)}`,
+      m.expenses ? `المصاريف: ${f(m.expenses)}` : '',
+      `مشتركون جدد: ${m.newSubscribers}`,
+      m.debtors ? `ديون: ${f(m.debtTotal)}` : '',
+    ].filter(Boolean).join(' • '),
+  };
+}

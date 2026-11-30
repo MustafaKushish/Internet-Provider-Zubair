@@ -114,6 +114,9 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Map: `lat`/`lng` on `Subscriber` and `TowerPoint`, set via `LocationField` (GPS «موقعي الحالي» or pasted map link / coordinates,
   pure `utils/geo.ts` `parseLatLng`). Page `MapView` (tab `map`, all roles, lazy Leaflet + OSM tiles, circle markers coloured by
   status, ring = open ticket, red tower = down from tower monitoring; popups built with DOM, never HTML from data; «الطريق» link).
+- Monthly report: on the 1st (Baghdad) the cron runs `runMonthlyPush` (once per month, meta `monthly_sent`) instead of the daily
+  digest: pure `computeMonthly`/`monthlyText` in `shared/digest.ts` (revenue, cost, expenses, profit, new subscribers, debts) sent
+  via `sendLiveAlert` (12 h). `GET /api/reports/monthly?month=YYYY-MM` (office) returns the numbers.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 
