@@ -114,52 +114,15 @@ import { planAlertCount } from './utils/marketingPlan';
 import { buildAlerts } from './utils/alerts';
 import { downTowerNames, getTowerState, subscribeTowers } from './utils/towerMonitor';
 import { useTowerMonitor } from './hooks/useTowerMonitor';
+import { usePersist } from './hooks/usePersist';
+import { useRecordHandlers } from './hooks/useRecordHandlers';
 import { loanedDevicesOf } from './utils/devices';
 import { DebtModal } from './components/DebtModal';
 import { appConfirm, notify } from './components/ui/Dialogs';
 
-// الأقسام تُحمَّل عند فتحها فقط (تسريع فتح المنظومة)، وتُحمَّل مسبقاً في وقت الفراغ
-const viewLoaders = {
-  HomeView: () => import('./components/views/HomeView').then(m => ({ default: m.HomeView })),
-  MoreView: () => import('./components/views/MoreView').then(m => ({ default: m.MoreView })),
-  MarketingView: () => import('./components/views/MarketingView').then(m => ({ default: m.MarketingView })),
-  DebtsView: () => import('./components/views/DebtsView').then(m => ({ default: m.DebtsView })),
-  SubscribersView: () => import('./components/views/SubscribersView').then(m => ({ default: m.SubscribersView })),
-  DashboardView: () => import('./components/views/DashboardView').then(m => ({ default: m.DashboardView })),
-  RemindersView: () => import('./components/views/RemindersView').then(m => ({ default: m.RemindersView })),
-  TicketsView: () => import('./components/views/TicketsView').then(m => ({ default: m.TicketsView })),
-  ProvidersView: () => import('./components/views/ProvidersView').then(m => ({ default: m.ProvidersView })),
-  UsersManagementView: () => import('./components/views/UsersManagementView').then(m => ({ default: m.UsersManagementView })),
-  TowersView: () => import('./components/views/TowersView').then(m => ({ default: m.TowersView })),
-  SettingsView: () => import('./components/views/SettingsView').then(m => ({ default: m.SettingsView })),
-  AuditLogView: () => import('./components/views/AuditLogView').then(m => ({ default: m.AuditLogView })),
-  DevicesView: () => import('./components/views/DevicesView').then(m => ({ default: m.DevicesView })),
-  LeadsView: () => import('./components/views/LeadsView').then(m => ({ default: m.LeadsView })),
-  MapView: () => import('./components/views/MapView').then(m => ({ default: m.MapView })),
-};
-const MapView = React.lazy(viewLoaders.MapView);
-const DevicesView = React.lazy(viewLoaders.DevicesView);
-const LeadsView = React.lazy(viewLoaders.LeadsView);
-const HomeView = React.lazy(viewLoaders.HomeView);
-const MoreView = React.lazy(viewLoaders.MoreView);
-const SubscribersView = React.lazy(viewLoaders.SubscribersView);
-const DebtsView = React.lazy(viewLoaders.DebtsView);
-const MarketingView = React.lazy(viewLoaders.MarketingView);
-const DashboardView = React.lazy(viewLoaders.DashboardView);
-const RemindersView = React.lazy(viewLoaders.RemindersView);
-const TicketsView = React.lazy(viewLoaders.TicketsView);
-const ProvidersView = React.lazy(viewLoaders.ProvidersView);
-const UsersManagementView = React.lazy(viewLoaders.UsersManagementView);
-const TowersView = React.lazy(viewLoaders.TowersView);
-const SettingsView = React.lazy(viewLoaders.SettingsView);
-const AuditLogView = React.lazy(viewLoaders.AuditLogView);
-
-function preloadViews() {
-  const run = () => Object.values(viewLoaders).forEach(load => { void load().catch(() => {}); });
-  const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-  if (w.requestIdleCallback) w.requestIdleCallback(run, { timeout: 8000 });
-  else setTimeout(run, 4000);
-}
+import {
+  MapView, DevicesView, LeadsView, HomeView, MoreView, SubscribersView, DebtsView, MarketingView, DashboardView, RemindersView, TicketsView, ProvidersView, UsersManagementView, TowersView, SettingsView, AuditLogView, preloadViews,
+} from './components/views/registry';
 
 export default function App() {
   const [subscribers, setSubscribers] = useState<Subscriber[]>(() => loadSubscribers(loadSettings().warningDaysBeforeExpiry));
@@ -389,40 +352,17 @@ export default function App() {
     onRejected: msgs => setSyncNotice(`تم إلغاء تغيير لم يقبله الخادم: ${msgs.join(' ')}`),
   });
 
-  // Sync to localStorage
-  useEffect(() => {
-    saveSubscribers(subscribers);
-  }, [subscribers]);
-
-  useEffect(() => {
-    savePayments(payments);
-  }, [payments]);
-
-  useEffect(() => {
-    saveTickets(tickets);
-  }, [tickets]);
-
-  useEffect(() => {
-    saveProviders(providers);
-  }, [providers]);
-
-  useEffect(() => {
-    saveSettings(settings);
-  }, [settings]);
-
-  useEffect(() => {
-    saveActiveStaffUser(currentUser);
-  }, [currentUser]);
-
-  useEffect(() => {
-    saveTowers(towerPoints);
-  }, [towerPoints]);
-
-  useEffect(() => {
-    saveExpenses(expenses);
-  }, [expenses]);
-  useEffect(() => { saveDevices(devices); }, [devices]);
-  useEffect(() => { saveLeads(leads); }, [leads]);
+  // حفظ كل البيانات على الجهاز عند كل تغيير
+  usePersist(subscribers, saveSubscribers);
+  usePersist(payments, savePayments);
+  usePersist(tickets, saveTickets);
+  usePersist(providers, saveProviders);
+  usePersist(settings, saveSettings);
+  usePersist(currentUser, saveActiveStaffUser);
+  usePersist(towerPoints, saveTowers);
+  usePersist(expenses, saveExpenses);
+  usePersist(devices, saveDevices);
+  usePersist(leads, saveLeads);
 
   // إعادة حساب الحالات عند تغيير أيام التنبيه، ومرة كل ساعة (لتحديث الحالات بعد منتصف الليل)
   useEffect(() => {
@@ -562,32 +502,18 @@ export default function App() {
     }
   };
 
-  // الأجهزة والمهتمون
-  const handleSaveDevices = (list: Device[], label: string) => {
-    beginUndo(label);
-    const byId = new Map(list.map(d => [d.id, d]));
-    setDevices(prev => [...prev.filter(d => !byId.has(d.id)), ...list]);
-    notify(`${label}.`, 'success');
-  };
-  const handleDeleteDevice = (id: string) => {
-    if (currentUser.role === 'technician') return;
-    beginUndo('حذف جهاز');
-    setDevices(prev => prev.filter(d => d.id !== id));
-  };
-  const handleSaveLead = (lead: Lead, label: string) => {
-    beginUndo(label);
-    setLeads(prev => (prev.some(l => l.id === lead.id) ? prev.map(l => (l.id === lead.id ? lead : l)) : [lead, ...prev]));
-  };
-  const handleDeleteLead = (id: string) => {
-    if (currentUser.role === 'technician') return;
-    beginUndo('حذف مهتم');
-    setLeads(prev => prev.filter(l => l.id !== id));
-  };
-  const handleConvertLead = (lead: Lead) => {
-    setSubscriberToEdit(null);
-    setSubscriberPrefill({ lead, data: { name: lead.name, phone: lead.phone, towerName: lead.towerName, address: lead.area, notes: lead.note } });
-    setIsSubscriberModalOpen(true);
-  };
+  // البلاغات والأجهزة والمهتمون
+  const {
+    handleSaveTicket, handleQuickResolveTicket, handleQuickCloseTicket, handleDeleteTicket,
+    handleSaveDevices, handleDeleteDevice, handleSaveLead, handleDeleteLead, handleConvertLead,
+  } = useRecordHandlers({
+    currentUser, beginUndo, setTickets, setDevices, setLeads,
+    openNewSubscriber: (lead, data) => {
+      setSubscriberToEdit(null);
+      setSubscriberPrefill({ lead, data });
+      setIsSubscriberModalOpen(true);
+    },
+  });
 
   // Handlers: Subscribers
   const handleSaveSubscriber = (subData: Partial<Subscriber>) => {
@@ -800,73 +726,6 @@ export default function App() {
         (pay.paymentType === 'renewal' ? '\nتنبيه: تاريخ انتهاء الاشتراك لم يتغير، عدّله يدوياً إذا كان التجديد ملغياً.' : ''));
     } else {
       notify('تم حذف الوصل المالي. الوصل يعود لدورة سابقة لذلك لم يتغير رصيد الدورة الحالية للمشترك.');
-    }
-  };
-
-  // Handlers: Tickets
-  const handleSaveTicket = (ticketData: Partial<SupportTicket>) => {
-    beginUndo(ticketData.id ? 'تعديل بلاغ' : 'إضافة بلاغ');
-    if (ticketData.id) {
-      setTickets(prev => prev.map(t => t.id === ticketData.id ? ({ ...t, ...ticketData } as SupportTicket) : t));
-    } else {
-      setTickets(prev => {
-        const newTicket: SupportTicket = {
-          id: uid('tkt'),
-          ticketNumber: nextTicketNumber(prev),
-          subscriberId: ticketData.subscriberId || '',
-          subscriberName: ticketData.subscriberName || 'مشترك',
-          phone: ticketData.phone || '',
-          towerName: ticketData.towerName || '',
-          issueType: ticketData.issueType || 'connection_problem',
-          title: ticketData.title || 'بلاغ صيانة',
-          description: ticketData.description || '',
-          priority: ticketData.priority || 'medium',
-          status: ticketData.status || 'open',
-          technicianName: ticketData.technicianName || currentUser.name || 'فريق الصيانة',
-          resolutionNotes: ticketData.resolutionNotes || '',
-          reportedBy: ticketData.reportedBy || 'user',
-          createdAt: todayStr(),
-          resolvedAt: ticketData.resolvedAt,
-        };
-        return [newTicket, ...prev];
-      });
-    }
-  };
-
-  const handleQuickResolveTicket = (ticketId: string) => {
-    beginUndo('تحديد البلاغ كمحلول');
-    setTickets(prev => prev.map(t => {
-      if (t.id === ticketId) {
-        return {
-          ...t,
-          status: 'resolved',
-          resolvedAt: todayStr(),
-          resolutionNotes: t.resolutionNotes || 'تم حل المشكلة بنجاح والتأكد من استقرار الخدمة في الزبير.',
-        };
-      }
-      return t;
-    }));
-  };
-
-  const handleQuickCloseTicket = (ticketId: string) => {
-    beginUndo('إغلاق بلاغ');
-    setTickets(prev => prev.map(t => {
-      if (t.id === ticketId) {
-        return {
-          ...t,
-          status: 'closed',
-          resolvedAt: t.resolvedAt || todayStr(),
-          resolutionNotes: t.resolutionNotes || 'تم إغلاق التذكرة بعد التأكيد مع المشترك.',
-        };
-      }
-      return t;
-    }));
-  };
-
-  const handleDeleteTicket = async (ticketId: string) => {
-    if (await appConfirm('هل أنت متأكد من حذف هذه التذكرة؟')) {
-      beginUndo('حذف بلاغ');
-      setTickets(prev => prev.filter(t => t.id !== ticketId));
     }
   };
 

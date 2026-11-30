@@ -8,7 +8,7 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 
 ## Save tokens
 - Never read `package-lock.json`, `dist/`, `dist-preview/`, `.wrangler/`, `node_modules/`.
-- `src/App.tsx` (~1600 lines) and the views are big: `grep -n` first, then read only the needed line range.
+- `src/App.tsx` (~1700 lines) and the views are big: `grep -n` first, then read only the needed line range.
 - Don't re-read a file after editing it. (Preview build forces the admin user; to test other roles temporarily patch `previewAdmin` in App.tsx and revert.) Batch edits per file.
 - Check with `npm run lint` (tsc for app + worker), `npm test` (vitest, money math) and `npm run build`. CI runs all three.
 - Browser check only when UI changed: `VITE_PREVIEW_MODE=true npx vite build --outDir <tmp>` then
@@ -21,8 +21,9 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   keep their access rules; a new page needs an entry in a group, `TAB_LABEL` and `TAB_ACCESS`. `SubNav` (in Header) shows the pages
   of the active section. Start page = `HomeView` (3 numbers + one "today" list from pure `utils/today.ts`); `MoreView` holds device
   and account actions (simple mode, bell, install, Excel, switch user, logout) via `hooks/useDeviceActions`.
-- `src/App.tsx` — app state, thin handlers (set state + notify), tab routing, simple mode, modals. Views are
-  `React.lazy` (`viewLoaders`, preloaded when idle) and receive data + callbacks as props.
+- `src/App.tsx` (~1700 lines) — app state, thin handlers (set state + notify), tab routing, simple mode, modals. Views are
+  `React.lazy` in `components/views/registry.ts` (preloaded when idle) and receive data + callbacks as props. Local persistence
+  via `hooks/usePersist`; ticket/device/lead handlers live in `hooks/useRecordHandlers` (tested). Move further handler groups the same way.
 - `src/utils/ledger.ts` — **pure money functions** (`buildRenewal`, `buildPayment`, `applyDebtAdjustment`,
   `reversePayment`). Change money behavior here and add a case in `src/utils/__tests__/ledger.test.ts`.
 - `src/utils/undo.ts` + `src/hooks/useUndo.ts` + `components/UndoBar.tsx` — admin-only undo. Call `beginUndo('label')`
