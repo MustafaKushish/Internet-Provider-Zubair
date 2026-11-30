@@ -233,6 +233,10 @@ Kopieren) und ein WhatsApp-Knopf zum Laden. Der Link steht automatisch in den Er
 Er ist vom Server signiert (nicht erratbar) und zeigt weder Telefon noch Benutzername. Unter «رسائل المشتركين» kann der Admin mit
 «ألغِ كل روابط الحساب القديمة» alle bisher verschickten Links ungültig machen.
 
+Auf der Kundenseite gibt es **«الإنترنت لا يعمل؟ بلّغ عن عطل»**: Der Kunde wählt «kein Internet / langsam / anderes» und
+kann eine Notiz schreiben. Daraus entsteht sofort ein Ticket (mit Turm) in der App, und Admin/Buchhalter bekommen einen Push.
+Pro Kunde ist nur ein offenes Ticket möglich (höchstens 3 pro Tag).
+
 ## Turm-Überwachung
 
 Beim Turm (Bearbeiten) das **lokale IP des Turm-Geräts** eintragen (z. B. 192.168.88.1, Router oder Sektor). Die **Windows-App
@@ -246,6 +250,31 @@ Unter **Einstellungen → «الدخول بخطوتين»**: «فعّل» → QR
 eingeben → **8 Wiederherstellungscodes aufschreiben** (erscheinen nur einmal). Danach wird beim Login nach dem Passwort
 ein Code verlangt; bei verlorenem Handy einen Wiederherstellungscode eingeben (jeder nur einmal). Ein anderer Admin kann
 in der Benutzerliste mit «إلغاء الخطوتين» zurücksetzen. Ausschalten mit dem eigenen Passwort.
+
+## Geräte und Lager («الأجهزة والمخزن», unter المزيد)
+
+Router, Antennen usw. mit Modell, Seriennummer, MAC und Kosten. Mehrere gleiche Geräte ohne Seriennummer auf einmal ins Lager.
+«سلّم لمشترك» (als **Leihgabe** oder **verkauft**), «أرجع للمخزن», als defekt markieren. Im Kundenprofil stehen seine Geräte;
+beim Archivieren eines Kunden erinnert die App an geliehene Geräte, die zurückmüssen.
+
+## Interessenten («المهتمون بالاشتراك», im Bereich المشتركون)
+
+Jeder, der nach Internet fragt: Name, Telefon, Gegend, nächster Turm, Installationstermin. Anrufen/WhatsApp direkt aus der Liste,
+fällige Termine stehen oben und in der Glocke. «حوّل إلى مشترك» öffnet das Formular für einen neuen Abonnenten schon ausgefüllt.
+Die Übersicht «أين يكثر الطلب» zeigt, in welcher Gegend sich ein neuer Turm lohnt.
+
+## Karte («الخريطة», unter المزيد)
+
+Beim Kunden und beim Turm (Bearbeiten) **«موقعي الحالي»** antippen (GPS des Handys, am besten beim Installieren) oder einen
+Google-Maps-Link bzw. Koordinaten einfügen. Die Karte zeigt Türme (rot = antwortet nicht), Kunden in Statusfarben
+(grün aktiv, gelb läuft bald ab, rot abgelaufen) und einen roten Ring bei offenem Ticket. Antippen → «الملف» (Profil) oder
+«الطريق» (Navigation mit Google Maps). Ebenen lassen sich ein- und ausblenden.
+
+## Monatsbericht per Push
+
+Am 1. jedes Monats (07:00 Bagdad) bekommen Admin und Buchhalter statt der täglichen Meldung einen Push mit den Zahlen des
+Vormonats: Einnahmen und Anzahl Belege, Reingewinn (Einnahmen − Einkaufskosten − Ausgaben), Ausgaben, neue Kunden und offene
+Schulden. Den ausführlichen Bericht zum Drucken gibt es weiter unter المال → التقارير.
 
 ## Kunden-Nachrichten (WhatsApp) anpassen
 

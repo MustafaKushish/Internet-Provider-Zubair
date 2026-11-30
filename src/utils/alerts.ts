@@ -7,7 +7,7 @@ import { getDaysRemaining } from './storage';
  * تنبيهات «الآن» في نافذة الجرس: مجمّعة (سطر لكل نوع، لا سطر لكل مشترك) حتى تبقى النافذة مرتبة.
  * دالة صرفة (مختبرة). المفتاح يتغير مع اليوم والعدد، فيظهر التنبيه «جديداً» عند تغيّره فقط.
  */
-export type AlertKind = 'tower' | 'expired' | 'expiring' | 'promise' | 'ticket' | 'plan';
+export type AlertKind = 'lead' | 'tower' | 'expired' | 'expiring' | 'promise' | 'ticket' | 'plan';
 export type AlertTone = 'danger' | 'warning' | 'info';
 
 export interface AlertGroup {
@@ -29,7 +29,7 @@ const preview = (names: string[]) => names.slice(0, 3).join('، ') + (names.leng
 export function buildAlerts(
   subscribers: Subscriber[],
   tickets: SupportTicket[],
-  opts: { today: string; warningDays: number; showMoney: boolean; planItems?: PlanItem[]; downTowers?: string[] },
+  opts: { today: string; warningDays: number; showMoney: boolean; planItems?: PlanItem[]; downTowers?: string[]; dueLeads?: string[] },
 ): AlertGroup[] {
   const expired: string[] = [];
   const expiring: string[] = [];
@@ -59,6 +59,9 @@ export function buildAlerts(
     title: promises.length === 1 ? 'موعد وعد بالتسديد حلّ' : `${nAr(promises.length, 'وعود', 'وعداً')} بالتسديد حلّ موعدها`, detail: preview(promises) });
   if (open.length) out.push({ key: k('ticket', open.length), kind: 'ticket', tone: urgent ? 'danger' : 'info', count: open.length, tab: 'tickets',
     title: open.length === 1 ? 'بلاغ مفتوح' : `${nAr(open.length, 'بلاغات', 'بلاغاً')} مفتوحة`, detail: urgent ? `منها ${urgent} عاجل` : undefined });
+  const dueLeads = opts.dueLeads || [];
+  if (dueLeads.length) out.push({ key: `lead:${opts.today}:${dueLeads.length}`, kind: 'lead', tone: 'info', count: dueLeads.length, tab: 'leads',
+    title: dueLeads.length === 1 ? 'موعد تركيب اليوم' : `${nAr(dueLeads.length, 'مواعيد', 'موعداً')} تركيب اليوم`, detail: preview(dueLeads) });
   if (plan) out.push({ key: k('plan', plan), kind: 'plan', tone: 'info', count: plan, tab: 'marketing',
     title: plan === 1 ? 'بند في خطة التسويق يبدأ قريباً' : `${nAr(plan, 'بنود', 'بنداً')} في خطة التسويق تبدأ قريباً` });
   return out;

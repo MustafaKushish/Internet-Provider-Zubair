@@ -15,10 +15,10 @@ export interface NavGroup {
 
 export const NAV_GROUPS: NavGroup[] = [
   { id: 'home', label: 'الرئيسية', icon: Home, tabs: ['home'] },
-  { id: 'subscribers', label: 'المشتركون', icon: Users, tabs: ['subscribers'] },
+  { id: 'subscribers', label: 'المشتركون', icon: Users, tabs: ['subscribers', 'leads'] },
   { id: 'money', label: 'المال', icon: Wallet, tabs: ['debts', 'cash', 'reports', 'dashboard'] },
   { id: 'marketing', label: 'التسويق', icon: Megaphone, tabs: ['marketing', 'reminders'] },
-  { id: 'more', label: 'المزيد', icon: LayoutGrid, tabs: ['more', 'tickets', 'towers', 'providers', 'users', 'settings'] },
+  { id: 'more', label: 'المزيد', icon: LayoutGrid, tabs: ['more', 'tickets', 'towers', 'map', 'devices', 'providers', 'users', 'settings'] },
 ];
 
 /** أسماء الصفحات داخل القسم (الشريط الصغير تحت العنوان) */
@@ -34,6 +34,9 @@ export const TAB_LABEL: Record<string, string> = {
   more: 'المزيد',
   tickets: 'البلاغات والدعم الفني',
   towers: 'الأبراج',
+  map: 'الخريطة',
+  devices: 'الأجهزة والمخزن',
+  leads: 'المهتمون بالاشتراك',
   providers: 'المزودون والباقات',
   users: 'المستخدمون والصلاحيات',
   settings: 'الإعدادات',

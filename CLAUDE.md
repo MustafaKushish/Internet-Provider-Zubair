@@ -8,7 +8,7 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 
 ## Save tokens
 - Never read `package-lock.json`, `dist/`, `dist-preview/`, `.wrangler/`, `node_modules/`.
-- `src/App.tsx` (~1600 lines) and the views are big: `grep -n` first, then read only the needed line range.
+- `src/App.tsx` (~1700 lines) and the views are big: `grep -n` first, then read only the needed line range.
 - Don't re-read a file after editing it. (Preview build forces the admin user; to test other roles temporarily patch `previewAdmin` in App.tsx and revert.) Batch edits per file.
 - Check with `npm run lint` (tsc for app + worker), `npm test` (vitest, money math) and `npm run build`. CI runs all three.
 - Browser check only when UI changed: `VITE_PREVIEW_MODE=true npx vite build --outDir <tmp>` then
@@ -21,8 +21,9 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   keep their access rules; a new page needs an entry in a group, `TAB_LABEL` and `TAB_ACCESS`. `SubNav` (in Header) shows the pages
   of the active section. Start page = `HomeView` (3 numbers + one "today" list from pure `utils/today.ts`); `MoreView` holds device
   and account actions (simple mode, bell, install, Excel, switch user, logout) via `hooks/useDeviceActions`.
-- `src/App.tsx` — app state, thin handlers (set state + notify), tab routing, simple mode, modals. Views are
-  `React.lazy` (`viewLoaders`, preloaded when idle) and receive data + callbacks as props.
+- `src/App.tsx` (~1700 lines) — app state, thin handlers (set state + notify), tab routing, simple mode, modals. Views are
+  `React.lazy` in `components/views/registry.ts` (preloaded when idle) and receive data + callbacks as props. Local persistence
+  via `hooks/usePersist`; ticket/device/lead handlers live in `hooks/useRecordHandlers` (tested). Move further handler groups the same way.
 - `src/utils/ledger.ts` — **pure money functions** (`buildRenewal`, `buildPayment`, `applyDebtAdjustment`,
   `reversePayment`). Change money behavior here and add a case in `src/utils/__tests__/ledger.test.ts`.
 - `src/utils/undo.ts` + `src/hooks/useUndo.ts` + `components/UndoBar.tsx` — admin-only undo. Call `beginUndo('label')`
@@ -95,6 +96,9 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   `/api/public/account/:id/:sig` (`worker/portal.ts`: HMAC-SHA256 with `meta.portal_secret`, 80-bit sig; returns name, plan, expiry,
   debt via `remainingDebtOf`, Qi info; **never phone/username/password**). Office fetches `/api/portal/sigs` into `utils/portal.ts`
   (cache) so templates stay sync: variable `{رابط_الحساب}`; line disappears without a sig. Admin `/api/portal/rotate` revokes all links.
+  «بلّغ عن عطل» on the portal → `POST /api/public/account/:id/:sig/ticket` (one open ticket at a time, max 3/day) creates the ticket
+  server-side via `writeServerRecord` (same version counter as sync, audit «صفحة المشترك») and `sendLiveAlert` pushes the office
+  (meta `live_alert`, shown by the digest until `until`; no subscriber name on the lock screen).
 - Tower monitoring: `TowerPoint.monitorHost` (private IPv4). The Windows app (`desktop/probe.js`, bridge `checkHosts`, app 1.2.0) does a
   TCP probe (port 80, then 8291; connect or refused = alive). `hooks/useTowerMonitor` checks every 2 min, pure `utils/towerMonitor.ts`
   (`applyCheck`: down only after 2 failed checks), notify + bell group `tower`, chip in `TowersView`. On change it POSTs
@@ -103,6 +107,17 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   recovery codes stored as SHA-256). Login returns `{totpRequired:true}` 401 → `LockScreen`/`UserLoginModal` show the code field
   (`ApiError.data`). `/api/auth/totp` (status, setup, enable, disable with password); admin `DELETE /api/users/:id/totp` resets.
   UI `TwoFactorCard` in Settings, «2FA» badge + reset in users list. Failed codes count as login failures (lockout).
+- Devices & leads: collections `devices` (stock / installed with `ownership` loan|sold / faulty) and `leads` (new → contacted →
+  scheduled → installed | lost), all roles create/update, office deletes. Pure `utils/devices.ts` (summary, `assignDevice`,
+  `loanedDevicesOf`, `sortLeads`, `demandByArea`). Pages `DevicesView` (المزيد) and `LeadsView` (المشتركون group). Lead → «حوّل إلى
+  مشترك» opens `SubscriberModal` with `prefill` and marks the lead installed on save. Archiving warns about loaned devices; profile
+  lists the subscriber's devices; bell group `lead` for appointments due. Both are in sync, undo, backups and restore.
+- Map: `lat`/`lng` on `Subscriber` and `TowerPoint`, set via `LocationField` (GPS «موقعي الحالي» or pasted map link / coordinates,
+  pure `utils/geo.ts` `parseLatLng`). Page `MapView` (tab `map`, all roles, lazy Leaflet + OSM tiles, circle markers coloured by
+  status, ring = open ticket, red tower = down from tower monitoring; popups built with DOM, never HTML from data; «الطريق» link).
+- Monthly report: on the 1st (Baghdad) the cron runs `runMonthlyPush` (once per month, meta `monthly_sent`) instead of the daily
+  digest: pure `computeMonthly`/`monthlyText` in `shared/digest.ts` (revenue, cost, expenses, profit, new subscribers, debts) sent
+  via `sendLiveAlert` (12 h). `GET /api/reports/monthly?month=YYYY-MM` (office) returns the numbers.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

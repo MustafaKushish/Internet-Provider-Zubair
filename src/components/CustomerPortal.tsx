@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, Copy, CreditCard, Loader2, MessageSquare, Wifi } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Copy, CreditCard, Loader2, MessageSquare, Wifi, WifiOff } from 'lucide-react';
 import { API_BASE } from '../sync/api';
 import { formatCurrency, generateWhatsAppLink } from '../utils/storage';
 import { daysPhraseAr } from '../utils/messageTemplates';
@@ -135,6 +135,8 @@ export const CustomerPortal: React.FC<{ id: string; sig: string }> = ({ id, sig 
         </section>
       )}
 
+      <ReportIssue id={id} sig={sig} />
+
       {acc.contactPhone && (
         <a href={generateWhatsAppLink(acc.contactPhone, waText)} target="_blank" rel="noreferrer"
           className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-base font-bold flex items-center justify-center gap-2">
@@ -142,5 +144,73 @@ export const CustomerPortal: React.FC<{ id: string; sig: string }> = ({ id, sig 
         </a>
       )}
     </>,
+  );
+};
+
+const ISSUES = [
+  { id: 'connection_problem', label: 'لا يوجد اتصال' },
+  { id: 'slow_speed', label: 'الإنترنت بطيء' },
+  { id: 'other', label: 'مشكلة أخرى' },
+] as const;
+
+/** «الإنترنت لا يعمل؟»: بلاغ عطل يصل للمكتب فوراً (بلاغ مفتوح واحد في كل مرة) */
+const ReportIssue: React.FC<{ id: string; sig: string }> = ({ id, sig }) => {
+  const [open, setOpen] = useState(false);
+  const [issue, setIssue] = useState<(typeof ISSUES)[number]['id']>('connection_problem');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ ticketNumber: string; existing: boolean } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch(`${API_BASE}/api/public/account/${encodeURIComponent(id)}/${sig}/ticket`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ issue, note }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.error || 'تعذر إرسال البلاغ.');
+      setDone(d);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+
+  if (done) return (
+    <section className="bg-slate-900 border border-emerald-700/60 rounded-2xl p-5 text-center space-y-1">
+      <p className="text-base font-bold text-emerald-200 flex items-center justify-center gap-2"><CheckCircle2 className="w-5 h-5" /> {done.existing ? 'بلاغك السابق ما زال قيد المتابعة' : 'وصل بلاغك للفريق'}</p>
+      <p className="text-sm text-slate-300">رقم البلاغ: <span dir="ltr" className="font-mono font-bold">{done.ticketNumber}</span></p>
+      <p className="text-xs text-slate-400">سنتواصل معك في أقرب وقت.</p>
+    </section>
+  );
+
+  return (
+    <section className="bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-3">
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="w-full h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-base font-bold text-slate-100 flex items-center justify-center gap-2 cursor-pointer">
+          <WifiOff className="w-5 h-5 text-amber-300" /> الإنترنت لا يعمل؟ بلّغ عن عطل
+        </button>
+      ) : (
+        <>
+          <h2 className="text-base font-bold text-white flex items-center gap-2"><WifiOff className="w-5 h-5 text-amber-300" /> بلاغ عطل</h2>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="نوع المشكلة">
+            {ISSUES.map(i => (
+              <button key={i.id} type="button" role="radio" aria-checked={issue === i.id} onClick={() => setIssue(i.id)}
+                className={`min-h-12 px-2 rounded-xl text-sm font-semibold cursor-pointer ${issue === i.id ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/50' : 'bg-slate-800 text-slate-300'}`}>
+                {i.label}
+              </button>
+            ))}
+          </div>
+          <label className="block text-sm text-slate-300 space-y-1">
+            <span className="block">ملاحظة (اختياري)</span>
+            <textarea value={note} onChange={e => setNote(e.target.value.slice(0, 300))} rows={2} placeholder="مثلاً: الضوء أحمر في الراوتر منذ الصباح"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-base text-white focus:outline-none focus:border-cyan-500" />
+          </label>
+          {err && <p className="text-sm text-rose-300">{err}</p>}
+          <button type="button" onClick={() => { void send(); }} disabled={busy}
+            className="w-full h-12 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-60 text-white text-base font-bold flex items-center justify-center gap-2 cursor-pointer">
+            {busy && <Loader2 className="w-5 h-5 animate-spin" />} أرسل البلاغ
+          </button>
+        </>
+      )}
+    </section>
   );
 };

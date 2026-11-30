@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { isPrivateIPv4 } from '../utils/printer';
+import { LocationField } from './LocationField';
+import { hasLocation, type LatLng } from '../utils/geo';
 import { useEscapeKey } from './ui/useEscapeKey';
 import { TowerPoint, Subscriber } from '../types/isp';
 import { TowerControl, X, Save, AlertCircle, MapPin, Network, FileText, CheckCircle2 } from 'lucide-react';
@@ -30,6 +32,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
   const [location, setLocation] = useState('');
   const [ipRange, setIpRange] = useState('');
   const [monitorHost, setMonitorHost] = useState('');
+  const [loc, setLoc] = useState<LatLng | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -39,11 +42,14 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       setLocation(towerToEdit.location || '');
       setIpRange(towerToEdit.ipRange || '');
       setMonitorHost(towerToEdit.monitorHost || '');
+      setLoc(hasLocation(towerToEdit) ? { lat: towerToEdit.lat, lng: towerToEdit.lng } : null);
       setNotes(towerToEdit.notes || '');
     } else {
       setName('');
       setLocation('الزبير - البصرة');
       setIpRange('');
+      setMonitorHost('');
+      setLoc(null);
       setNotes('');
     }
     setError(null);
@@ -67,6 +73,8 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       location: location.trim() || undefined,
       ipRange: ipRange.trim() || undefined,
       monitorHost: monitorHost.trim() || undefined,
+      lat: loc?.lat,
+      lng: loc?.lng,
       notes: notes.trim() || undefined,
     };
 
@@ -171,6 +179,8 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
               />
             </div>
           </div>
+
+          <LocationField value={loc} onChange={setLoc} label="موقع البرج على الخريطة" />
 
           {/* مراقبة البرج */}
           <div>

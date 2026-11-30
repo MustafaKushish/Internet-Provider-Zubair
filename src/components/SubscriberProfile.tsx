@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings } from '../types/isp';
+import { Device, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings } from '../types/isp';
+import { DEVICE_KIND_LABEL, devicesOf } from '../utils/devices';
 import { formatCurrency, getDaysRemaining, getRemainingDebt } from '../utils/storage';
 import { debtInMonths, formatMonthsAr, monthsLate } from '../utils/debt';
 import { planProgress } from '../utils/installments';
@@ -9,7 +10,7 @@ import { diffDays, todayStr } from '../utils/dates';
 import { copyText } from './ui/Dialogs';
 import { useEscapeKey } from './ui/useEscapeKey';
 import {
-  X, CreditCard, Phone, MessageSquare, RefreshCw, Wallet, Edit, Wrench, Printer, TowerControl, Copy, Eye, EyeOff,
+  X, Boxes, CreditCard, Phone, MessageSquare, RefreshCw, Wallet, Edit, Wrench, Printer, TowerControl, Copy, Eye, EyeOff,
   Receipt, Scale, UserPlus, CalendarClock, MapPin, StickyNote, Archive,
 } from 'lucide-react';
 import { openQiPay } from './QiPayModal';
@@ -34,6 +35,8 @@ interface SubscriberProfileProps {
   simple?: boolean;
   /** تبديل «لا يرغب بالعروض» */
   onToggleMarketing?: (sub: Subscriber) => void;
+  /** الأجهزة عند هذا المشترك */
+  devices?: Device[];
 }
 
 const TICKET_STATUS: Record<string, string> = { open: 'مفتوح', in_progress: 'قيد المتابعة', resolved: 'تم الحل', closed: 'مغلق' };
@@ -46,7 +49,7 @@ export const SubscriberProfile: React.FC<SubscriberProfileProps> = props =>
   props.subscriber ? <ProfileInner {...props} sub={props.subscriber} /> : null;
 
 const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
-  sub, payments, tickets, settings, currentUser, onClose, onRenew, onWhatsApp, onDebt, onEdit, onTicket, onPrintReceipt, onArchive, simple, onToggleMarketing,
+  sub, payments, tickets, settings, currentUser, onClose, devices, onRenew, onWhatsApp, onDebt, onEdit, onTicket, onPrintReceipt, onArchive, simple, onToggleMarketing,
 }) => {
   useEscapeKey(onClose);
   const [showPass, setShowPass] = useState(false);
@@ -55,6 +58,7 @@ const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
   const days = getDaysRemaining(sub.expiryDate);
   const debt = getRemainingDebt(sub);
   const plan = planProgress(sub, payments);
+  const myDevices = devicesOf(devices || [], sub.id);
 
   const subPayments = useMemo(() => payments.filter(p => p.subscriberId === sub.id), [payments, sub.id]);
   const subTickets = useMemo(() => tickets.filter(t => t.subscriberId === sub.id), [tickets, sub.id]);
@@ -245,6 +249,20 @@ const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
           {sub.notes && (
             <div className="rounded-xl p-3 bg-amber-950/20 border border-amber-900/60 text-amber-100 flex gap-2">
               <StickyNote className="w-4 h-4 flex-shrink-0 text-amber-400" /><span className="whitespace-pre-wrap">{sub.notes}</span>
+            </div>
+          )}
+
+          {myDevices.length > 0 && (
+            <div className="rounded-xl p-3 bg-slate-950/40 border border-slate-700 space-y-1.5">
+              <p className="text-sm font-bold text-white flex items-center gap-1.5"><Boxes className="w-4 h-4 text-cyan-300" /> الأجهزة عند المشترك</p>
+              {myDevices.map(d => (
+                <p key={d.id} className="text-slate-300 flex flex-wrap gap-x-2">
+                  <span className="font-semibold">{d.model}</span>
+                  <span className="text-slate-400">{DEVICE_KIND_LABEL[d.kind]}</span>
+                  {d.serial && <span dir="ltr" className="font-mono text-slate-400">{d.serial}</span>}
+                  <span className={d.ownership === 'sold' ? 'text-slate-400' : 'text-amber-300'}>{d.ownership === 'sold' ? 'مباع' : 'إعارة: يُسترجع عند الإلغاء'}</span>
+                </p>
+              ))}
             </div>
           )}
 
