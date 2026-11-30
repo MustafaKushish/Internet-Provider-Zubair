@@ -226,6 +226,13 @@ Ausgaben, Einstellungen) in der Datenbank; die letzten 14 bleiben erhalten. Unte
 Liste der Sicherungen, «نزّل» (JSON-Datei, mit «استعادة نسخة احتياطية» einspielbar) und «خذ نسخة الآن».
 Passwörter der Mitarbeiter sind nicht enthalten.
 
+## Kundenseite (persönlicher Link)
+
+Jeder Kunde hat eine eigene Seite ohne Anmeldung: Paket, «gültig bis», Restschuld, Bezahlen über Super Qi (QR, Empfangsnummer,
+Kopieren) und ein WhatsApp-Knopf zum Laden. Der Link steht automatisch in den Erinnerungen (Platzhalter `{رابط_الحساب}`).
+Er ist vom Server signiert (nicht erratbar) und zeigt weder Telefon noch Benutzername. Unter «رسائل المشتركين» kann der Admin mit
+«ألغِ كل روابط الحساب القديمة» alle bisher verschickten Links ungültig machen.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

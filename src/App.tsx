@@ -89,7 +89,8 @@ import { QuickSearch } from './components/QuickSearch';
 import { SubscriberProfile } from './components/SubscriberProfile';
 import { DataHealthPanel } from './components/DataHealthPanel';
 import { backupReminderDue, daysSinceBackup, downloadFullBackup, snoozeBackupReminder } from './utils/backup';
-import { authApi, usersApi, getToken, setToken, setRemembered, isRemembered, ApiError, PREVIEW_MODE } from './sync/api';
+import { authApi, usersApi, getToken, setToken, setRemembered, isRemembered, ApiError, PREVIEW_MODE, apiRequest } from './sync/api';
+import { setPortalSigs } from './utils/portal';
 import { refreshPush } from './utils/push';
 import { useCloudSync } from './sync/useCloudSync';
 
@@ -413,6 +414,15 @@ export default function App() {
   useEffect(() => {
     if (!isLocked && !PREVIEW_MODE && currentUser.role !== 'technician') void refreshPush();
   }, [isLocked, currentUser.id]);
+
+  // روابط صفحة المشترك في رسائل الواتساب: التواقيع من الخادم (للمكتب فقط)، تُحدَّث عند تغيّر عدد المشتركين
+  useEffect(() => {
+    if (isLocked || PREVIEW_MODE || currentUser.role === 'technician') return;
+    const t = setTimeout(() => {
+      apiRequest<{ sigs: Record<string, string> }>('/api/portal/sigs').then(r => setPortalSigs(r.sigs)).catch(() => undefined);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [isLocked, currentUser.id, subscribers.length]);
 
   // Automatically check and trigger browser notifications for subscribers about to expire if permission granted
   useEffect(() => {

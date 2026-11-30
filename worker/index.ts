@@ -9,6 +9,7 @@
 
 import { handleAdvisorChat, advisorStatus } from './advisor';
 import { BACKUP_SCHEMA, createBackup, listBackups, readBackup } from './backup';
+import { portalAccount, portalSigs, rotatePortalSecret } from './portal';
 import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
@@ -791,6 +792,13 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ ok: true, needsSetup: (await countUsers(db)) === 0 });
   }
   if (path === '/api/setup' && method === 'POST') return handleSetup(req, db);
+  // صفحة المشترك العامة: الرابط الموقّع هو الصلاحية
+  const portalMatch = /^\/api\/public\/account\/([^/]+)\/([0-9a-f]+)$/.exec(path);
+  if (portalMatch && method === 'GET') {
+    const acc = await portalAccount(db, decodeURIComponent(portalMatch[1]), portalMatch[2]);
+    if (!acc) throw new HttpError(404, 'الرابط غير صالح أو منتهي.');
+    return json(acc);
+  }
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(req, db);
   // نص إشعار الخلفية: عام لكنه مرتبط بجهاز مسجّل (هاش عنوان الاشتراك غير القابل للتخمين) ويحوي أرقاماً فقط
   if (path === '/api/push/digest' && method === 'GET') {
@@ -837,6 +845,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (path === '/api/push/test' && method === 'POST') return json({ results: await sendTestToUser(db, user.id) });
   }
   if (path === '/api/audit' && method === 'GET') { requireAdmin(user); return handleAudit(url, db); }
+  if (path === '/api/portal/sigs' && method === 'GET') {
+    if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
+    return json({ sigs: await portalSigs(db) });
+  }
+  if (path === '/api/portal/rotate' && method === 'POST') { requireAdmin(user); await rotatePortalSecret(db); return json({ ok: true }); }
   if (path === '/api/backups' && method === 'GET') { requireAdmin(user); return json({ backups: await listBackups(db) }); }
   if (path === '/api/backups' && method === 'POST') { requireAdmin(user); return json({ backup: await createBackup(db, 'manual') }); }
   const backupMatch = /^\/api\/backups\/(\d+)$/.exec(path);
