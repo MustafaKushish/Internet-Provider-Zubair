@@ -23,6 +23,9 @@ export const TAB_ACCESS: Record<string, Role[]> = {
   reminders: ALL_ROLES,
   tickets: ALL_ROLES,
   towers: ALL_ROLES,
+  devices: ALL_ROLES,
+  leads: ALL_ROLES,
+  map: ALL_ROLES,
   dashboard: OFFICE_ROLES,
   reports: OFFICE_ROLES,
   providers: OFFICE_ROLES,
@@ -40,8 +43,8 @@ export const canAccessTab = (role: Role, tab: string): boolean => (TAB_ACCESS[ta
 
 // ---------- مجموعات البيانات ----------
 
-export type Collection = 'subscribers' | 'payments' | 'tickets' | 'providers' | 'towers' | 'settings' | 'expenses';
-export const COLLECTION_NAMES: Collection[] = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'settings', 'expenses'];
+export type Collection = 'subscribers' | 'payments' | 'tickets' | 'providers' | 'towers' | 'settings' | 'expenses' | 'devices' | 'leads';
+export const COLLECTION_NAMES: Collection[] = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'settings', 'expenses', 'devices', 'leads'];
 
 /** من يحق له الإنشاء / التعديل / الحذف في كل مجموعة (الخادم يفرضها، والواجهة تستعملها لإخفاء الأزرار) */
 export const COLLECTION_RULES: Record<Collection, { create: Role[]; update: Role[]; delete: Role[] }> = {
@@ -53,6 +56,9 @@ export const COLLECTION_RULES: Record<Collection, { create: Role[]; update: Role
   settings: { create: ADMIN_ONLY, update: ADMIN_ONLY, delete: [] },
   // المصاريف التشغيلية (إيجار، مولد، رواتب…): يسجلها المكتب، والحذف للمدير فقط
   expenses: { create: OFFICE_ROLES, update: OFFICE_ROLES, delete: ADMIN_ONLY },
+  // الأجهزة والمهتمون: الفني يركّب الأجهزة ويسمع الطلبات، الحذف للمكتب
+  devices: { create: ALL_ROLES, update: ALL_ROLES, delete: OFFICE_ROLES },
+  leads: { create: ALL_ROLES, update: ALL_ROLES, delete: OFFICE_ROLES },
 };
 
 /** مجموعات مالية لا تُرسل لهذه الأدوار عند السحب */

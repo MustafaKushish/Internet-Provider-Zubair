@@ -106,6 +106,11 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   recovery codes stored as SHA-256). Login returns `{totpRequired:true}` 401 → `LockScreen`/`UserLoginModal` show the code field
   (`ApiError.data`). `/api/auth/totp` (status, setup, enable, disable with password); admin `DELETE /api/users/:id/totp` resets.
   UI `TwoFactorCard` in Settings, «2FA» badge + reset in users list. Failed codes count as login failures (lockout).
+- Devices & leads: collections `devices` (stock / installed with `ownership` loan|sold / faulty) and `leads` (new → contacted →
+  scheduled → installed | lost), all roles create/update, office deletes. Pure `utils/devices.ts` (summary, `assignDevice`,
+  `loanedDevicesOf`, `sortLeads`, `demandByArea`). Pages `DevicesView` (المزيد) and `LeadsView` (المشتركون group). Lead → «حوّل إلى
+  مشترك» opens `SubscriberModal` with `prefill` and marks the lead installed on save. Archiving warns about loaned devices; profile
+  lists the subscriber's devices; bell group `lead` for appointments due. Both are in sync, undo, backups and restore.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

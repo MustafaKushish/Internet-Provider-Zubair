@@ -726,6 +726,8 @@ function auditSummary(collection: Collection, d: any): string {
     case 'subscribers': return String(d.name || '');
     case 'payments': return `${d.receiptNumber || ''} • ${d.subscriberName || ''} • ${num(d.amount)}`;
     case 'tickets': return `${d.ticketNumber || ''} • ${d.subscriberName || ''}`;
+    case 'devices': return `${d.model || ''}${d.serial ? ` • ${d.serial}` : ''}${d.subscriberName ? ` • ${d.subscriberName}` : ''}`;
+    case 'leads': return `${d.name || ''} • ${d.status || ''}`;
     case 'expenses': return `${d.category || ''} • ${num(d.amount)}${d.towerName ? ` • ${d.towerName}` : ''}`;
     case 'settings': return 'إعدادات المنظومة';
     default: return String(d.name || '');

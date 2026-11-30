@@ -144,6 +144,44 @@ export interface TowerPoint {
   monitorHost?: string; // عنوان IP محلي لجهاز البرج: تطبيق ويندوز في المحل يفحصه ويبلّغ عند التوقف
 }
 
+/** جهاز (راوتر، أنتين…): في المخزن أو عند مشترك (إعارة أو بيع) */
+export type DeviceKind = 'router' | 'antenna' | 'switch' | 'other';
+export type DeviceStatus = 'stock' | 'installed' | 'faulty';
+export interface Device {
+  id: string;
+  kind: DeviceKind;
+  model: string;
+  serial?: string;
+  mac?: string;
+  status: DeviceStatus;
+  ownership?: 'loan' | 'sold';   // عند المشترك: إعارة (يُسترجع عند الإلغاء) أو بيع
+  subscriberId?: string;
+  subscriberName?: string;
+  cost?: number;
+  note?: string;
+  installedAt?: string;
+  updatedAt: string;
+}
+
+/** مهتم بالاشتراك (طلب جديد) حتى التركيب */
+export type LeadStatus = 'new' | 'contacted' | 'scheduled' | 'installed' | 'lost';
+export interface Lead {
+  id: string;
+  name: string;
+  phone: string;
+  area?: string;
+  towerName?: string;
+  source?: string;
+  status: LeadStatus;
+  appointment?: string;   // YYYY-MM-DD
+  note?: string;
+  lat?: number;
+  lng?: number;
+  createdAt: string;
+  createdBy?: string;
+  updatedAt?: string;
+}
+
 /** مصروف تشغيلي (إيجار برج، مولد، رواتب…) لحساب صافي الربح الحقيقي */
 export type ExpenseCategory = 'rent' | 'generator' | 'electricity' | 'maintenance' | 'equipment' | 'salaries' | 'bandwidth' | 'marketing' | 'transport' | 'other';
 

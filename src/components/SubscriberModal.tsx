@@ -20,6 +20,8 @@ interface SubscriberModalProps {
   promotions?: Promotion[];
   currentUser?: StaffUser;
   onOpenManageProviders?: () => void;
+  /** مشترك جديد من قائمة المهتمين: الاسم والهاتف والبرج جاهزة */
+  prefill?: Partial<Subscriber> | null;
 }
 
 export const SubscriberModal: React.FC<SubscriberModalProps> = ({
@@ -33,6 +35,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
   promotions = [],
   currentUser,
   onOpenManageProviders,
+  prefill,
 }) => {
   useEscapeKey(onClose, isOpen);
   const [name, setName] = useState('');
@@ -116,6 +119,13 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       setSwitched(false);
       setSwitchedFrom('');
       setApplyOffer(true);
+      if (prefill) {
+        if (prefill.name) setName(prefill.name);
+        if (prefill.phone) setPhone(prefill.phone);
+        if (prefill.towerName) setTowerName(prefill.towerName);
+        if (prefill.address) setAddress(prefill.address);
+        if (prefill.notes) setNotes(prefill.notes);
+      }
     }
     // يُملأ النموذج عند الفتح فقط؛ تحديثات المزامنة لا تمسح ما يكتبه المستخدم
     // eslint-disable-next-line react-hooks/exhaustive-deps

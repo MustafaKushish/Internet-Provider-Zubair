@@ -4,8 +4,8 @@
  * دوال صرفة بلا React لسهولة الاختبار.
  */
 
-export type UndoCollection = 'subscribers' | 'payments' | 'tickets' | 'providers' | 'towers' | 'expenses';
-export const UNDO_COLLECTIONS: UndoCollection[] = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'expenses'];
+export type UndoCollection = 'subscribers' | 'payments' | 'tickets' | 'providers' | 'towers' | 'expenses' | 'devices' | 'leads';
+export const UNDO_COLLECTIONS: UndoCollection[] = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'expenses', 'devices', 'leads'];
 export const MAX_UNDO = 30;
 
 type Item = { id: string; [key: string]: any };

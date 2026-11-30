@@ -13,7 +13,7 @@ describe('server backup', () => {
     ], new Date('2026-11-30T04:00:00Z'));
     expect(backup).toMatchObject({ version: '1.2', exportedAt: '2026-11-30T04:00:00.000Z', source: 'server', settings: { ispName: 'شبكة' }, tickets: [], towers: [], expenses: [], providers: [] });
     expect((backup.subscribers as unknown[]).length).toBe(2);
-    expect(counts).toEqual({ subscribers: 2, payments: 1, tickets: 0, providers: 0, towers: 0, expenses: 0 });
+    expect(counts).toEqual({ subscribers: 2, payments: 1, tickets: 0, providers: 0, towers: 0, expenses: 0, devices: 0, leads: 0 });
     expect(backup).not.toHaveProperty('staffUsers');
   });
   it('gzip round trip keeps Arabic text', async () => {

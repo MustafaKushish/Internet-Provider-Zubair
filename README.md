@@ -251,6 +251,18 @@ eingeben → **8 Wiederherstellungscodes aufschreiben** (erscheinen nur einmal).
 ein Code verlangt; bei verlorenem Handy einen Wiederherstellungscode eingeben (jeder nur einmal). Ein anderer Admin kann
 in der Benutzerliste mit «إلغاء الخطوتين» zurücksetzen. Ausschalten mit dem eigenen Passwort.
 
+## Geräte und Lager («الأجهزة والمخزن», unter المزيد)
+
+Router, Antennen usw. mit Modell, Seriennummer, MAC und Kosten. Mehrere gleiche Geräte ohne Seriennummer auf einmal ins Lager.
+«سلّم لمشترك» (als **Leihgabe** oder **verkauft**), «أرجع للمخزن», als defekt markieren. Im Kundenprofil stehen seine Geräte;
+beim Archivieren eines Kunden erinnert die App an geliehene Geräte, die zurückmüssen.
+
+## Interessenten («المهتمون بالاشتراك», im Bereich المشتركون)
+
+Jeder, der nach Internet fragt: Name, Telefon, Gegend, nächster Turm, Installationstermin. Anrufen/WhatsApp direkt aus der Liste,
+fällige Termine stehen oben und in der Glocke. «حوّل إلى مشترك» öffnet das Formular für einen neuen Abonnenten schon ausgefüllt.
+Die Übersicht «أين يكثر الطلب» zeigt, in welcher Gegend sich ein neuer Turm lohnt.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

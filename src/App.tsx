@@ -13,6 +13,8 @@ import {
   StaffUser,
   TowerPoint,
   Expense,
+  Device,
+  Lead,
   InstallmentPlan,
   UserRole
 } from './types/isp';
@@ -39,6 +41,10 @@ import {
   saveTowers,
   loadExpenses,
   saveExpenses,
+  loadDevices,
+  saveDevices,
+  loadLeads,
+  saveLeads,
   getRemainingDebt,
   getDaysRemaining,
   refreshSubscriberStatus,
@@ -108,6 +114,7 @@ import { planAlertCount } from './utils/marketingPlan';
 import { buildAlerts } from './utils/alerts';
 import { downTowerNames, getTowerState, subscribeTowers } from './utils/towerMonitor';
 import { useTowerMonitor } from './hooks/useTowerMonitor';
+import { loanedDevicesOf } from './utils/devices';
 import { DebtModal } from './components/DebtModal';
 import { appConfirm, notify } from './components/ui/Dialogs';
 
@@ -126,7 +133,11 @@ const viewLoaders = {
   TowersView: () => import('./components/views/TowersView').then(m => ({ default: m.TowersView })),
   SettingsView: () => import('./components/views/SettingsView').then(m => ({ default: m.SettingsView })),
   AuditLogView: () => import('./components/views/AuditLogView').then(m => ({ default: m.AuditLogView })),
+  DevicesView: () => import('./components/views/DevicesView').then(m => ({ default: m.DevicesView })),
+  LeadsView: () => import('./components/views/LeadsView').then(m => ({ default: m.LeadsView })),
 };
+const DevicesView = React.lazy(viewLoaders.DevicesView);
+const LeadsView = React.lazy(viewLoaders.LeadsView);
 const HomeView = React.lazy(viewLoaders.HomeView);
 const MoreView = React.lazy(viewLoaders.MoreView);
 const SubscribersView = React.lazy(viewLoaders.SubscribersView);
@@ -159,6 +170,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<StaffUser>(loadActiveStaffUser);
   const [towerPoints, setTowerPoints] = useState<TowerPoint[]>(loadTowers);
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses);
+  const [devices, setDevices] = useState<Device[]>(loadDevices);
+  const [leads, setLeads] = useState<Lead[]>(loadLeads);
 
   // الوضع البسيط (شاشة واحدة بأزرار كبيرة) يُحفظ لكل مستخدم على هذا الجهاز، ويبدأ مفعلاً
   const simpleKey = `sas_simple_mode_${currentUser.username}`;
@@ -199,6 +212,8 @@ export default function App() {
 
   const [isTowerModalOpen, setIsTowerModalOpen] = useState(false);
   const [towerToEdit, setTowerToEdit] = useState<TowerPoint | null>(null);
+  // مشترك جديد من قائمة المهتمين
+  const [subscriberPrefill, setSubscriberPrefill] = useState<{ lead: Lead; data: Partial<Subscriber> } | null>(null);
 
   // Modals state
   const [isSubscriberModalOpen, setIsSubscriberModalOpen] = useState(false);
@@ -355,6 +370,8 @@ export default function App() {
       providers: { value: providers, set: setProviders },
       towers: { value: towerPoints, set: setTowerPoints },
       expenses: { value: expenses, set: setExpenses },
+      devices: { value: devices, set: setDevices },
+      leads: { value: leads, set: setLeads },
       settings: {
         value: settingsAsList,
         set: (updater: any) => setSettings(prev => {
@@ -402,6 +419,8 @@ export default function App() {
   useEffect(() => {
     saveExpenses(expenses);
   }, [expenses]);
+  useEffect(() => { saveDevices(devices); }, [devices]);
+  useEffect(() => { saveLeads(leads); }, [leads]);
 
   // إعادة حساب الحالات عند تغيير أيام التنبيه، ومرة كل ساعة (لتحديث الحالات بعد منتصف الليل)
   useEffect(() => {
@@ -460,8 +479,8 @@ export default function App() {
   // التراجع عن العمليات: للمدير فقط (begin يُستدعى في أول كل عملية تغيّر البيانات)
   const { begin: beginUndo, undo: handleUndo, last: lastUndo, count: undoCount } = useUndo({
     enabled: currentUser.role === 'admin' && !isLocked,
-    state: { subscribers, payments, tickets, providers, towers: towerPoints, expenses },
-    setters: { subscribers: setSubscribers, payments: setPayments, tickets: setTickets, providers: setProviders, towers: setTowerPoints, expenses: setExpenses },
+    state: { subscribers, payments, tickets, providers, towers: towerPoints, expenses, devices, leads },
+    setters: { subscribers: setSubscribers, payments: setPayments, tickets: setTickets, providers: setProviders, towers: setTowerPoints, expenses: setExpenses, devices: setDevices, leads: setLeads },
     by: currentUser.name,
   });
 
@@ -535,6 +554,37 @@ export default function App() {
       return archive ? { ...rest, archived: true, archivedAt: now, archivedBy: currentUser.name, archiveReason: reason || undefined } : rest;
     }));
     notify(archive ? `تمت أرشفة ${ids.length} مشترك. تجدهم في فلتر «مؤرشف».` : `تمت إعادة ${ids.length} مشترك من الأرشيف.`, 'success');
+    if (archive) {
+      const loaned = ids.flatMap(id => loanedDevicesOf(devices, id));
+      if (loaned.length) notify(`استرجع الأجهزة المعارة: ${loaned.map(d => `${d.model}${d.subscriberName ? ` (${d.subscriberName})` : ''}`).join('، ')}`, 'warning');
+    }
+  };
+
+  // الأجهزة والمهتمون
+  const handleSaveDevices = (list: Device[], label: string) => {
+    beginUndo(label);
+    const byId = new Map(list.map(d => [d.id, d]));
+    setDevices(prev => [...prev.filter(d => !byId.has(d.id)), ...list]);
+    notify(`${label}.`, 'success');
+  };
+  const handleDeleteDevice = (id: string) => {
+    if (currentUser.role === 'technician') return;
+    beginUndo('حذف جهاز');
+    setDevices(prev => prev.filter(d => d.id !== id));
+  };
+  const handleSaveLead = (lead: Lead, label: string) => {
+    beginUndo(label);
+    setLeads(prev => (prev.some(l => l.id === lead.id) ? prev.map(l => (l.id === lead.id ? lead : l)) : [lead, ...prev]));
+  };
+  const handleDeleteLead = (id: string) => {
+    if (currentUser.role === 'technician') return;
+    beginUndo('حذف مهتم');
+    setLeads(prev => prev.filter(l => l.id !== id));
+  };
+  const handleConvertLead = (lead: Lead) => {
+    setSubscriberToEdit(null);
+    setSubscriberPrefill({ lead, data: { name: lead.name, phone: lead.phone, towerName: lead.towerName, address: lead.area, notes: lead.note } });
+    setIsSubscriberModalOpen(true);
   };
 
   // Handlers: Subscribers
@@ -1073,6 +1123,8 @@ export default function App() {
     staffUsers?: StaffUser[];
     towers?: TowerPoint[];
     expenses?: Expense[];
+    devices?: Device[];
+    leads?: Lead[];
   }) => {
     if (currentUser.role !== 'admin') return;
     beginUndo('استعادة نسخة احتياطية');
@@ -1084,6 +1136,8 @@ export default function App() {
     setSettings(restoredSettings);
     if (Array.isArray(data.towers)) setTowerPoints(data.towers);
     if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+    if (Array.isArray(data.devices)) setDevices(data.devices);
+    if (Array.isArray(data.leads)) setLeads(data.leads);
     // حسابات الموظفين تُدار على الخادم ولا تُستعاد من ملف النسخة الاحتياطية
   };
 
@@ -1108,7 +1162,8 @@ export default function App() {
     showMoney: currentUser.role !== 'technician',
     planItems: settings.marketingPlan,
     downTowers,
-  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers]);
+    dueLeads: leads.filter(l => l.status === 'scheduled' && l.appointment && l.appointment <= todayStr()).map(l => l.name),
+  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers, leads]);
   const openWhatsApp = (sub: Subscriber, tab?: 'debt' | 'expired' | 'expiry') => {
     setSubscriberForWhatsApp(sub);
     setWhatsAppDefaultTab(tab || (getRemainingDebt(sub) > 0 ? 'debt' : getDaysRemaining(sub.expiryDate) < 0 ? 'expired' : 'expiry'));
@@ -1204,6 +1259,7 @@ export default function App() {
         onTicket={(sub) => { setTicketToEdit(null); setTicketPrefillSubscriberId(sub.id); setIsTicketModalOpen(true); }}
         onPrintReceipt={(sub) => { setSubscriberForReceipt(sub); setReceiptCustomAmount(undefined); setIsReceiptModalOpen(true); }}
         onArchive={currentUser.role === 'admin' ? handleArchive : undefined}
+        devices={devices}
         simple={simpleMode}
         onToggleMarketing={(sub) => {
           if (currentUser.role === 'technician') return;
@@ -1226,7 +1282,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  downloadFullBackup({ settings, subscribers, payments, tickets, providers, staffUsers, towers: towerPoints, expenses });
+                  downloadFullBackup({ settings, subscribers, payments, tickets, providers, staffUsers, towers: towerPoints, expenses, devices, leads });
                   setBackupDue(false);
                   notify('تم تنزيل النسخة الاحتياطية.', 'success');
                 }}
@@ -1551,6 +1607,30 @@ export default function App() {
           />
         )}
 
+        {safeActiveTab === 'devices' && (
+          <DevicesView
+            devices={devices}
+            subscribers={activeSubscribers}
+            currency={settings.currency}
+            canDelete={currentUser.role !== 'technician'}
+            showMoney={currentUser.role !== 'technician'}
+            onSave={handleSaveDevices}
+            onDelete={handleDeleteDevice}
+          />
+        )}
+        {safeActiveTab === 'leads' && (
+          <LeadsView
+            leads={leads}
+            towers={towers}
+            ispName={settings.ispName}
+            userName={currentUser.name}
+            canDelete={currentUser.role !== 'technician'}
+            onSave={handleSaveLead}
+            onDelete={handleDeleteLead}
+            onConvert={handleConvertLead}
+          />
+        )}
+
         {safeActiveTab === 'users' && (
           <UsersManagementView
             currentUser={currentUser}
@@ -1649,8 +1729,17 @@ export default function App() {
         onClose={() => {
           setIsSubscriberModalOpen(false);
           setSubscriberToEdit(null);
+          setSubscriberPrefill(null);
         }}
-        onSave={handleSaveSubscriber}
+        onSave={(sub) => {
+          handleSaveSubscriber(sub);
+          if (subscriberPrefill && !sub.id) {
+            const lead = subscriberPrefill.lead;
+            setLeads(prev => prev.map(l => (l.id === lead.id ? { ...l, status: 'installed', updatedAt: new Date().toISOString() } : l)));
+            setSubscriberPrefill(null);
+          }
+        }}
+        prefill={subscriberPrefill?.data}
         subscriberToEdit={subscriberToEdit}
         subscribers={activeSubscribers}
         promotions={settings.promotions}
