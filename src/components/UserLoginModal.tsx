@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useEscapeKey } from './ui/useEscapeKey';
 import { StaffUser } from '../types/isp';
-import { loginAndStore } from '../sync/api';
+import { ApiError, loginAndStore } from '../sync/api';
 import { X, Lock, Key, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { BackButton } from './ui/BackButton';
 
@@ -32,6 +32,8 @@ const UserLoginModalInner: React.FC<UserLoginModalProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [totpNeeded, setTotpNeeded] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
 
   // التحقق يتم على الخادم؛ عند النجاح تُستبدل جلسة هذا الجهاز بجلسة الحساب الجديد
   const handleLogin = async (e: React.FormEvent) => {
@@ -39,10 +41,14 @@ const UserLoginModalInner: React.FC<UserLoginModalProps> = ({
     setError(null);
     setBusy(true);
     try {
-      const user = await loginAndStore(username.trim(), password.trim());
+      const user = await loginAndStore(username.trim(), password.trim(), undefined, totpNeeded ? totpCode.trim() : undefined);
       onLoginSuccess(user);
       onClose();
     } catch (err) {
+      if ((err as ApiError).data?.totpRequired) {
+        if (!totpNeeded) { setTotpNeeded(true); return; }
+        setTotpCode('');
+      }
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -158,6 +164,14 @@ const UserLoginModalInner: React.FC<UserLoginModalProps> = ({
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {totpNeeded && (
+                <label className="block mt-3 space-y-1">
+                  <span className="block text-slate-300 font-semibold">رمز التحقق أو رمز استعادة</span>
+                  <input required autoFocus value={totpCode} onChange={(e) => setTotpCode(e.target.value.slice(0, 12))}
+                    inputMode="numeric" autoComplete="one-time-code" autoCapitalize="none" autoCorrect="off" spellCheck={false} dir="ltr" placeholder="123456"
+                    className="w-full bg-slate-950 border border-indigo-600 rounded-lg px-3 py-2 text-white font-mono text-center tracking-[0.3em]" />
+                </label>
+              )}
             </div>
 
             {error && (

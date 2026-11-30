@@ -239,5 +239,6 @@ export interface StaffUser {
   createdAt: string;
   lastLogin?: string;
   mustChangePassword?: boolean; // إجبار تغيير كلمة المرور عند أول دخول
+  twoFactor?: boolean;          // الدخول بخطوتين مفعّل (من الخادم، للعرض فقط)
 }
 

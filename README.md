@@ -240,6 +240,13 @@ ab 1.2.0** im Laden prüft alle 2 Minuten, ob das Gerät antwortet. Fällt ein T
 Eintrag in der Glocke, roter Status auf der Turm-Seite und ein **Push aufs Handy** von Admin und Buchhalter. Kommt er zurück,
 gibt es eine Entwarnung in der App. Die Überwachung läuft nur, solange die Windows-App im Laden geöffnet ist.
 
+## Anmeldung mit zwei Schritten (2FA)
+
+Unter **Einstellungen → «الدخول بخطوتين»**: «فعّل» → QR mit Google/Microsoft Authenticator scannen → 6-stelligen Code
+eingeben → **8 Wiederherstellungscodes aufschreiben** (erscheinen nur einmal). Danach wird beim Login nach dem Passwort
+ein Code verlangt; bei verlorenem Handy einen Wiederherstellungscode eingeben (jeder nur einmal). Ein anderer Admin kann
+in der Benutzerliste mit «إلغاء الخطوتين» zurücksetzen. Ausschalten mit dem eigenen Passwort.
+
 ## Kunden-Nachrichten (WhatsApp) anpassen
 
 Unter **Einstellungen → «رسائل المشتركين (واتساب)»** stehen alle Texte, die Kunden bekommen: Erinnerung vor Ablauf, abgelaufen,

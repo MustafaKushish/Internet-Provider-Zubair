@@ -34,6 +34,7 @@ import { appConfirm, notify } from '../ui/Dialogs';
 import { QiPaySettingsCard } from '../QiPaySettingsCard';
 import { MessageTemplatesCard } from '../MessageTemplatesCard';
 import { ServerBackupsCard } from '../ServerBackupsCard';
+import { TwoFactorCard } from '../TwoFactorCard';
 
 interface SettingsViewProps {
   settings: SystemSettings;
@@ -579,6 +580,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       <ServerBackupsCard />
+
+      <TwoFactorCard />
 
       {/* Guide: How to migrate from Excel */}
       <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-6 text-xs text-slate-300 space-y-3">

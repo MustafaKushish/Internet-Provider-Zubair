@@ -99,6 +99,10 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   TCP probe (port 80, then 8291; connect or refused = alive). `hooks/useTowerMonitor` checks every 2 min, pure `utils/towerMonitor.ts`
   (`applyCheck`: down only after 2 failed checks), notify + bell group `tower`, chip in `TowersView`. On change it POSTs
   `/api/towers/status` → `reportTowers` (meta `tower_alert`) pushes admins on a newly down tower; the digest shows it for 30 min.
+- Two-factor login (optional per account): `worker/totp.ts` (RFC 6238 SHA-1, ±1 step, replay blocked via `last_step`, 8 one-time
+  recovery codes stored as SHA-256). Login returns `{totpRequired:true}` 401 → `LockScreen`/`UserLoginModal` show the code field
+  (`ApiError.data`). `/api/auth/totp` (status, setup, enable, disable with password); admin `DELETE /api/users/:id/totp` resets.
+  UI `TwoFactorCard` in Settings, «2FA» badge + reset in users list. Failed codes count as login failures (lockout).
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

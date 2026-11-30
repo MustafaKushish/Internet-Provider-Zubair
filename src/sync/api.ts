@@ -11,7 +11,7 @@ const TOKEN_KEY = 'sas_plus_api_token_v1';
 export const PREVIEW_MODE: boolean = (import.meta as any).env?.VITE_PREVIEW_MODE === 'true';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public offline = false) {
+  constructor(public status: number, message: string, public offline = false, public data?: any) {
     super(message);
   }
 }
@@ -74,7 +74,7 @@ export async function apiRequest<T>(path: string, options: { method?: string; bo
     const fallback = res.status >= 500
       ? `الخادم لم يكمل الطلب (${res.status}). حاول مرة أخرى بعد قليل.`
       : `خطأ من الخادم (${res.status})`;
-    throw new ApiError(res.status, data?.error || fallback, res.status >= 502 && res.status <= 504);
+    throw new ApiError(res.status, data?.error || fallback, res.status >= 502 && res.status <= 504, data);
   }
   return data as T;
 }
@@ -85,8 +85,8 @@ export const authApi = {
   status: () => apiRequest<{ ok: boolean; needsSetup: boolean }>('/api/status'),
   setup: (name: string, username: string, password: string, remember = false) =>
     apiRequest<AuthResult>('/api/setup', { body: { name, username, password, remember } }),
-  login: (username: string, password: string, remember = false) =>
-    apiRequest<AuthResult>('/api/auth/login', { body: { username, password, remember } }),
+  login: (username: string, password: string, remember = false, totp?: string) =>
+    apiRequest<AuthResult>('/api/auth/login', { body: { username, password, remember, totp } }),
   logout: () => apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
   me: () => apiRequest<{ user: StaffUser }>('/api/auth/me'),
   changePassword: (currentPassword: string, newPassword: string) =>
@@ -102,8 +102,8 @@ export const usersApi = {
 };
 
 /** تسجيل الدخول وحفظ رمز الجلسة */
-export async function loginAndStore(username: string, password: string, remember: boolean = isRemembered()): Promise<StaffUser> {
-  const res = await authApi.login(username, password, remember);
+export async function loginAndStore(username: string, password: string, remember: boolean = isRemembered(), totp?: string): Promise<StaffUser> {
+  const res = await authApi.login(username, password, remember, totp);
   setToken(res.token);
   setRemembered(remember);
   return res.user;

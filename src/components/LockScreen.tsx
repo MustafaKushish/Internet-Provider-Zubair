@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { PoweredBy } from './PoweredBy';
-import { authApi, loginAndStore, setRemembered, setToken } from '../sync/api';
+import { ApiError, authApi, loginAndStore, setRemembered, setToken } from '../sync/api';
 import { StaffUser } from '../types/isp';
 import {
   Lock,
@@ -41,6 +41,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({
   const [setupName, setSetupName] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [remember, setRemember] = useState(true); // الافتراضي: يبقى الدخول على هذا الجهاز
+  // الدخول بخطوتين: يظهر حقل الرمز بعد كلمة المرور الصحيحة
+  const [totpNeeded, setTotpNeeded] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
 
   useEffect(() => {
     authApi.status()
@@ -76,9 +79,14 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         setRemembered(remember);
         onUnlock(res.user);
       } else {
-        onUnlock(await loginAndStore(username, pwd, remember));
+        onUnlock(await loginAndStore(username, pwd, remember, totpNeeded ? totpCode.trim() : undefined));
       }
     } catch (err) {
+      if ((err as ApiError).data?.totpRequired) {
+        // أول مرة: نطلب الرمز بهدوء دون رسالة خطأ
+        if (!totpNeeded) { setTotpNeeded(true); return; }
+        setTotpCode('');
+      }
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -219,6 +227,26 @@ export const LockScreen: React.FC<LockScreenProps> = ({
               </button>
             </div>
           </div>
+
+          {totpNeeded && !needsSetup && (
+            <div>
+              <label htmlFor="totp-code" className="block text-slate-300 font-semibold mb-1.5">رمز التحقق (من تطبيق المصادقة)</label>
+              <input
+                id="totp-code"
+                required
+                autoFocus
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.slice(0, 12))}
+                placeholder="123456"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                className="w-full bg-slate-950 border border-cyan-700 rounded-xl px-3 py-2.5 text-white font-mono text-center tracking-[0.4em] focus:outline-none focus:border-cyan-500 text-lg"
+                dir="ltr"
+              />
+              <p className="text-slate-400 mt-1">فقدت الهاتف؟ اكتب أحد رموز الاستعادة بدل الرمز.</p>
+            </div>
+          )}
 
           {needsSetup && (
             <div>
