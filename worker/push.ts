@@ -113,6 +113,19 @@ export async function reportTowers(db: D1Database, down: string[]): Promise<{ se
   return { sent: codes.filter(c => c >= 200 && c < 300).length };
 }
 
+// ---------- إشعار فوري عام (بلاغ من مشترك، تقرير شهري…): النص يُحفظ ويُعرض عند وصول النبضة ----------
+const LIVE_ALERT_FRESH_MS = 30 * 60_000;
+
+export async function sendLiveAlert(db: D1Database, title: string, body: string, freshMs = LIVE_ALERT_FRESH_MS): Promise<number> {
+  await db.prepare(`INSERT INTO meta (key, value) VALUES ('live_alert', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+    .bind(JSON.stringify({ title, body, at: Date.now(), until: Date.now() + freshMs })).run();
+  const { results } = await db.prepare(`SELECT endpoint_hash, endpoint FROM push_subs WHERE role IN ('admin', 'accountant') LIMIT ${MAX_PER_RUN}`).all<SubRow>();
+  if (!results?.length) return 0;
+  const keys = await getVapid(db), subject = await subjectFor(db);
+  const codes = await Promise.all(results.map(r => sendTickle(db, keys, r, subject)));
+  return codes.filter(c => c >= 200 && c < 300).length;
+}
+
 /** نص الإشعار لجهاز مسجّل (يطلبه الـ service worker عند وصول النبضة) */
 export async function digestForDevice(db: D1Database, endpointHash: string): Promise<{ title: string; body: string } | null> {
   const row = await db.prepare('SELECT endpoint_hash FROM push_subs WHERE endpoint_hash = ?').bind(endpointHash).first();
@@ -122,6 +135,11 @@ export async function digestForDevice(db: D1Database, endpointHash: string): Pro
   if (alert && alert.down.length && Date.now() - alert.at < TOWER_ALERT_FRESH_MS) {
     return { title: alert.down.length === 1 ? '⚠️ برج لا يستجيب' : `⚠️ ${alert.down.length} أبراج لا تستجيب`, body: alert.down.join('، ') };
   }
+  const live = await readMeta(db, 'live_alert');
+  try {
+    const a = live ? JSON.parse(live) as { title: string; body: string; until: number } : null;
+    if (a && Date.now() < a.until) return { title: a.title, body: a.body };
+  } catch { /* الملخص العادي */ }
   const { digest, ispName } = await loadDigest(db);
   return digestText(digest, ispName);
 }

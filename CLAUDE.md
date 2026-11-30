@@ -95,6 +95,9 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   `/api/public/account/:id/:sig` (`worker/portal.ts`: HMAC-SHA256 with `meta.portal_secret`, 80-bit sig; returns name, plan, expiry,
   debt via `remainingDebtOf`, Qi info; **never phone/username/password**). Office fetches `/api/portal/sigs` into `utils/portal.ts`
   (cache) so templates stay sync: variable `{رابط_الحساب}`; line disappears without a sig. Admin `/api/portal/rotate` revokes all links.
+  «بلّغ عن عطل» on the portal → `POST /api/public/account/:id/:sig/ticket` (one open ticket at a time, max 3/day) creates the ticket
+  server-side via `writeServerRecord` (same version counter as sync, audit «صفحة المشترك») and `sendLiveAlert` pushes the office
+  (meta `live_alert`, shown by the digest until `until`; no subscriber name on the lock screen).
 - Tower monitoring: `TowerPoint.monitorHost` (private IPv4). The Windows app (`desktop/probe.js`, bridge `checkHosts`, app 1.2.0) does a
   TCP probe (port 80, then 8291; connect or refused = alive). `hooks/useTowerMonitor` checks every 2 min, pure `utils/towerMonitor.ts`
   (`applyCheck`: down only after 2 failed checks), notify + bell group `tower`, chip in `TowersView`. On change it POSTs

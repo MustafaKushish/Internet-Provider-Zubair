@@ -9,12 +9,12 @@
 
 import { handleAdvisorChat, advisorStatus } from './advisor';
 import { BACKUP_SCHEMA, createBackup, listBackups, readBackup } from './backup';
-import { portalAccount, portalSigs, rotatePortalSecret } from './portal';
+import { PORTAL_ISSUES, buildPortalTicket, nextTicketNumberFrom, portalAccount, portalSigs, portalSubscriber, rotatePortalSecret, type PortalIssue } from './portal';
 import { TOTP_SCHEMA, newRecoveryCodes, newSecret, normalizeRecovery, otpauthUri, verifyTotp } from './totp';
 import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
-import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , reportTowers } from './push';
+import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , reportTowers, sendLiveAlert } from './push';
 
 export interface Env {
   DB: D1Database;
@@ -334,6 +334,46 @@ async function handleLogin(req: Request, db: D1Database) {
   const token = await createSession(db, user.id, body.remember === true);
   return json({ token, user: publicUser({ ...user, last_login: new Date(now).toISOString() }) });
 }
+
+/** يكتب سجلاً من الخادم نفسه (مثل بلاغ من صفحة المشترك) بنفس ترقيم النسخ في المزامنة، ويسجله في سجل العمليات */
+async function writeServerRecord(db: D1Database, collection: Collection, id: string, data: unknown, byName: string, summary: string) {
+  const now = Date.now();
+  await db.batch([
+    db.prepare(`UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'version'`),
+    db.prepare(`INSERT INTO records (collection, id, data, deleted, version, updated_at, updated_by)
+                VALUES (?, ?, ?, 0, (SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'version'), ?, NULL)
+                ON CONFLICT(collection, id) DO UPDATE SET data = excluded.data, deleted = 0, version = excluded.version, updated_at = excluded.updated_at`)
+      .bind(collection, id, JSON.stringify(data), now),
+    db.prepare(`INSERT INTO audit_log (at, user_id, user_name, collection, record_id, action, summary, fields) VALUES (?, NULL, ?, ?, ?, 'create', ?, '')`)
+      .bind(now, byName, collection, id, summary.slice(0, 300)),
+  ]);
+}
+
+/** بلاغ عطل من صفحة المشترك: بلاغ مفتوح واحد في كل مرة، وحد 3 بلاغات يومياً لكل مشترك */
+async function handlePortalTicket(req: Request, db: D1Database, id: string, sig: string) {
+  const sub = await portalSubscriber(db, id, sig);
+  if (!sub) throw new HttpError(404, 'الرابط غير صالح أو منتهي.');
+  const body = await readJson<{ issue?: string; note?: string }>(req);
+  const issue = (Object.keys(PORTAL_ISSUES) as PortalIssue[]).includes(body.issue as PortalIssue) ? body.issue as PortalIssue : 'other';
+  const { results } = await db.prepare(`SELECT data FROM records WHERE collection = 'tickets' AND deleted = 0`).all<{ data: string }>();
+  const tickets = (results || []).map(r => { try { return JSON.parse(r.data); } catch { return null; } }).filter(Boolean);
+  const mine = tickets.filter((t: any) => t.subscriberId === sub.id);
+  const open = mine.find((t: any) => t.status === 'open' || t.status === 'in_progress');
+  if (open) return json({ ok: true, ticketNumber: open.ticketNumber, existing: true });
+  const today = baghdadDate();
+  if (mine.filter((t: any) => String(t.createdAt || '').slice(0, 10) === today).length >= 3) {
+    throw new HttpError(429, 'وصل عدد البلاغات اليوم إلى الحد. راسلنا على واتساب.');
+  }
+  const number = nextTicketNumberFrom(tickets.map((t: any) => String(t.ticketNumber || '')), today.slice(2, 4));
+  const ticket = buildPortalTicket(sub, issue, String(body.note || ''), number, `tkt_${randomHex(8)}`, today);
+  await writeServerRecord(db, 'tickets', ticket.id, ticket, 'صفحة المشترك', `${number} • ${ticket.title} • ${ticket.subscriberName}`);
+  // إشعار فوري للمكتب: بلا اسم المشترك على شاشة القفل
+  await sendLiveAlert(db, '🔧 بلاغ عطل جديد', `${ticket.title}${ticket.towerName ? ` • ${ticket.towerName}` : ''}`).catch(() => 0);
+  return json({ ok: true, ticketNumber: number, existing: false });
+}
+
+/** تاريخ اليوم في بغداد (UTC+3) */
+const baghdadDate = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
 
 async function handleTotp(req: Request, db: D1Database, user: UserRow, path: string, method: string) {
   const row = await db.prepare('SELECT secret, enabled FROM totp WHERE user_id = ?').bind(user.id).first<{ secret: string; enabled: number }>();
@@ -866,6 +906,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!acc) throw new HttpError(404, 'الرابط غير صالح أو منتهي.');
     return json(acc);
   }
+  const portalTicket = /^\/api\/public\/account\/([^/]+)\/([0-9a-f]+)\/ticket$/.exec(path);
+  if (portalTicket && method === 'POST') return handlePortalTicket(req, db, decodeURIComponent(portalTicket[1]), portalTicket[2]);
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(req, db);
   // نص إشعار الخلفية: عام لكنه مرتبط بجهاز مسجّل (هاش عنوان الاشتراك غير القابل للتخمين) ويحوي أرقاماً فقط
   if (path === '/api/push/digest' && method === 'GET') {

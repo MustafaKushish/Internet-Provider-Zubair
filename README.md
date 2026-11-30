@@ -233,6 +233,10 @@ Kopieren) und ein WhatsApp-Knopf zum Laden. Der Link steht automatisch in den Er
 Er ist vom Server signiert (nicht erratbar) und zeigt weder Telefon noch Benutzername. Unter «رسائل المشتركين» kann der Admin mit
 «ألغِ كل روابط الحساب القديمة» alle bisher verschickten Links ungültig machen.
 
+Auf der Kundenseite gibt es **«الإنترنت لا يعمل؟ بلّغ عن عطل»**: Der Kunde wählt «kein Internet / langsam / anderes» und
+kann eine Notiz schreiben. Daraus entsteht sofort ein Ticket (mit Turm) in der App, und Admin/Buchhalter bekommen einen Push.
+Pro Kunde ist nur ein offenes Ticket möglich (höchstens 3 pro Tag).
+
 ## Turm-Überwachung
 
 Beim Turm (Bearbeiten) das **lokale IP des Turm-Geräts** eintragen (z. B. 192.168.88.1, Router oder Sektor). Die **Windows-App

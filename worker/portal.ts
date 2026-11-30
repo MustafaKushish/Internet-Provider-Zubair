@@ -54,6 +54,54 @@ export interface PortalAccount {
   qi?: { receiveNumber: string; holder: string; qrText?: string };
 }
 
+/** المشترك صاحب الرابط (بعد التحقق من التوقيع)، أو null */
+export async function portalSubscriber(db: D1Database, id: string, sig: string): Promise<any | null> {
+  if (!/^[0-9a-f]{20}$/.test(sig) || !id || id.length > 120) return null;
+  const key = await portalKey(db);
+  if (!same(await sign(key, id), sig)) return null;
+  const row = await db.prepare(`SELECT data FROM records WHERE collection = 'subscribers' AND id = ? AND deleted = 0`).bind(id).first<{ data: string }>();
+  if (!row?.data) return null;
+  const s = JSON.parse(row.data);
+  return s.archived ? null : s;
+}
+
+export const PORTAL_ISSUES = {
+  connection_problem: 'لا يوجد اتصال بالإنترنت',
+  slow_speed: 'الإنترنت بطيء',
+  other: 'مشكلة أخرى',
+} as const;
+export type PortalIssue = keyof typeof PORTAL_ISSUES;
+
+/** بلاغ عطل من صفحة المشترك: سجل بلاغ جاهز (دالة صرفة، مختبرة) */
+export function buildPortalTicket(sub: any, issue: PortalIssue, note: string, ticketNumber: string, id: string, today: string) {
+  const clean = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return {
+    id,
+    ticketNumber,
+    subscriberId: String(sub.id),
+    subscriberName: String(sub.name || 'مشترك'),
+    phone: String(sub.phone || ''),
+    towerName: String(sub.towerName || ''),
+    issueType: issue,
+    title: PORTAL_ISSUES[issue],
+    description: clean ? `من صفحة المشترك: ${clean}` : 'بلاغ من صفحة المشترك',
+    priority: issue === 'connection_problem' ? 'high' : 'medium',
+    status: 'open',
+    technicianName: '',
+    createdAt: today,
+    resolutionNotes: '',
+    reportedBy: 'user',
+  };
+}
+
+/** رقم البلاغ التالي TKT-26-0001 من الأرقام الموجودة */
+export function nextTicketNumberFrom(nums: string[], year2: string): string {
+  const prefix = `TKT-${year2}-`;
+  let max = 0;
+  for (const n of nums) if (n && n.startsWith(prefix)) { const v = parseInt(n.slice(prefix.length), 10); if (!isNaN(v) && v > max) max = v; }
+  return `${prefix}${String(max + 1).padStart(4, '0')}`;
+}
+
 /** بيانات صفحة المشترك، أو null إن كان الرابط غير صالح */
 export async function portalAccount(db: D1Database, id: string, sig: string): Promise<PortalAccount | null> {
   if (!/^[0-9a-f]{20}$/.test(sig) || !id || id.length > 120) return null;
