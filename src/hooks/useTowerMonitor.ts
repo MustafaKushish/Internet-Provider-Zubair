@@ -17,6 +17,8 @@ export function useTowerMonitor(towers: TowerPoint[], active: boolean) {
     const list = monitoredTowers(towers);
     if (!list.length) return;
     let stopped = false;
+    // أول فحص يُبلَّغ دائماً حتى يبدأ الخادم سجل التوفر من لحظة تشغيل المراقبة
+    let reported = false;
     const run = async () => {
       let results: Record<string, { up: boolean; ms: number }>;
       try { results = await bridge.checkHosts!(list.map(t => t.monitorHost!.trim())); } catch { return; }
@@ -27,7 +29,8 @@ export function useTowerMonitor(towers: TowerPoint[], active: boolean) {
       wentDown.forEach(id => notify(`البرج «${name(id)}» لا يستجيب. تحقق من الكهرباء والجهاز.`, 'error'));
       cameUp.forEach(id => notify(`البرج «${name(id)}» عاد للعمل.`, 'success'));
       // إشعار فوري لهاتف المدير والمحاسب عبر الخادم
-      if (wentDown.length || cameUp.length) {
+      if (!reported || wentDown.length || cameUp.length) {
+        reported = true;
         apiRequest('/api/towers/status', { method: 'POST', body: { down: downTowerNames(next, towers) } }).catch(() => undefined);
       }
     };

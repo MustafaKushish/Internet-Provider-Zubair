@@ -14,7 +14,7 @@ import { TOTP_SCHEMA, newRecoveryCodes, newSecret, normalizeRecovery, otpauthUri
 import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
-import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , monthlySummary, reportTowers, runMonthlyPush, sendLiveAlert } from './push';
+import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , monthlySummary, readOutageLog, reportTowers, runMonthlyPush, sendLiveAlert } from './push';
 
 export interface Env {
   DB: D1Database;
@@ -967,6 +967,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
     const body = await readJson<{ down?: unknown }>(req);
     return json(await reportTowers(db, Array.isArray(body.down) ? body.down.map(String) : []));
+  }
+  if (path === '/api/towers/uptime' && method === 'GET') {
+    if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
+    const log = await readOutageLog(db);
+    const from = Date.now() - 31 * 86_400_000;
+    return json({ since: log?.since ?? null, items: (log?.items || []).filter(o => o.to === undefined || o.to >= from) });
   }
   if (path === '/api/reports/monthly' && method === 'GET') {
     if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
