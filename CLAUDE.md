@@ -118,6 +118,10 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Monthly report: on the 1st (Baghdad) the cron runs `runMonthlyPush` (once per month, meta `monthly_sent`) instead of the daily
   digest: pure `computeMonthly`/`monthlyText` in `shared/digest.ts` (revenue, cost, expenses, profit, new subscribers, debts) sent
   via `sendLiveAlert` (12 h). `GET /api/reports/monthly?month=YYYY-MM` (office) returns the numbers.
+- Dashboard (`DashboardInsights`): KPI tiles with period toggle (month-to-date / last full month, each vs. the month before), growth card
+  (`subscriberMovement` 6 months + `recentlyLapsed`, button opens the «lost» WhatsApp campaign via `MarketingView initialSegment`), debt aging
+  and marketing result from pure `utils/dashboardStats.ts` (`debtAging`: payments clear carried debt first; `marketingStats`: new subs by
+  offer/switch/referral, lead funnel, cost per new sub from `settings.adSpend[YYYY-MM]`, admin edits).
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

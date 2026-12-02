@@ -2,14 +2,16 @@ import React, { useMemo, useState } from 'react';
 import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from 'recharts';
-import { Expense, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings } from '../../types/isp';
+import { Expense, Lead, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings } from '../../types/isp';
 import { formatCurrency, getDaysRemaining, getPaymentCost } from '../../utils/storage';
 import { expensesInMonth, sumAmounts, PAYMENT_METHOD_LABELS } from '../../utils/expenses';
-import { importedIds } from '../../utils/growth';
+import { importedIds, LOST_AFTER_DAYS, lastMonthKeys, subscriberMovement } from '../../utils/growth';
+import { debtAging, marketingStats, recentlyLapsed } from '../../utils/dashboardStats';
 import { NO_TOWER_LABEL, normTower } from '../../utils/towers';
-import { addMonthsToDateStr, todayStr } from '../../utils/dates';
+import { addMonthsToDateStr, diffDays, todayStr } from '../../utils/dates';
 import {
   ArrowUpRight, ArrowDownRight, Minus, Target, TrendingUp, CalendarRange, Users, Layers, Wallet, UserCheck, Wrench, Table2, BarChart3, Pencil, Check,
+  Megaphone, Hourglass, Send, ChevronLeft,
 } from 'lucide-react';
 
 /*
@@ -30,6 +32,12 @@ interface Props {
   settings: SystemSettings;
   currentUser: StaffUser;
   onSetTarget?: (target: number) => void;
+  leads?: Lead[];
+  /** يفتح حملة واتساب لفئة (مثلاً المنقطعون) */
+  onOpenCampaign?: (segment: 'lost') => void;
+  onOpenDebts?: () => void;
+  /** المدير فقط: كلفة الإعلانات لشهر YYYY-MM */
+  onSetAdSpend?: (month: string, amount: number) => void;
 }
 
 const compact = (n: number) => {
@@ -70,7 +78,7 @@ const Card: React.FC<{ title: string; icon: React.ReactNode; sub?: string; right
 
 const tooltipStyle = { background: '#020617', border: '1px solid #334155', borderRadius: 12, fontSize: 12, color: '#e2e8f0' };
 
-export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expenses, tickets, settings, currentUser, onSetTarget }) => {
+export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expenses, tickets, settings, currentUser, onSetTarget, leads = [], onOpenCampaign, onOpenDebts, onSetAdSpend }) => {
   const fmt = (n: number) => formatCurrency(Math.round(n), settings.currency);
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
@@ -81,6 +89,10 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
   const toggleTable = (k: string) => setTables(t => ({ ...t, [k]: !t[k] }));
   const [editTarget, setEditTarget] = useState(false);
   const [targetDraft, setTargetDraft] = useState('');
+  /** فترة المقارنة: الشهر الحالي حتى اليوم، أو الشهر الماضي كاملاً */
+  const [period, setPeriod] = useState<'mtd' | 'last'>('mtd');
+  const [editSpend, setEditSpend] = useState(false);
+  const [spendDraft, setSpendDraft] = useState('');
 
   // ---------- مؤشرات الشهر حتى اليوم مقارنة بنفس الفترة من الشهر الماضي ----------
   const kpi = useMemo(() => {
@@ -101,8 +113,24 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         receipts: list.length,
       };
     };
+    if (period === 'last') return { now: calc(lastMonth, 31), prev: calc(addMonthsToDateStr(`${lastMonth}-01`, -1).slice(0, 7), 31) };
     return { now: calc(thisMonth, dayNow), prev: calc(lastMonth, dayNow) };
-  }, [payments, subscribers, expenses, thisMonth, lastMonth, dayNow]);
+  }, [payments, subscribers, expenses, thisMonth, lastMonth, dayNow, period]);
+
+  // ---------- النمو: الجدد مقابل المفقودين (6 أشهر) ----------
+  const movement = useMemo(() => subscriberMovement(subscribers, payments, lastMonthKeys(6, today), today)
+    .map(m => ({ ...m, label: `${MONTHS_AR[Number(m.month.slice(5, 7)) - 1]}`, gained: m.newCount + m.returnedCount, lostNeg: -m.lostCount })), [subscribers, payments, today]);
+  const lapsed = useMemo(() => recentlyLapsed(subscribers, today), [subscribers, today]);
+  const lostTotal = useMemo(() => subscribers.filter(s => s.status !== 'suspended' && !!s.expiryDate && diffDays(s.expiryDate, today) > LOST_AFTER_DAYS).length, [subscribers, today]);
+  const lastFull = movement[movement.length - 2];
+  const growth6 = movement.reduce((a, m) => a + m.net, 0);
+
+  // ---------- عمر الديون ----------
+  const aging = useMemo(() => debtAging(subscribers, today), [subscribers, today]);
+
+  // ---------- نتيجة التسويق هذا الشهر ----------
+  const spendThisMonth = settings.adSpend?.[thisMonth] || 0;
+  const mkt = useMemo(() => marketingStats(subscribers, leads, thisMonth, spendThisMonth), [subscribers, leads, thisMonth, spendThisMonth]);
 
   // ---------- هدف الشهر ----------
   const expectedMonthly = subscribers.filter(s => s.status !== 'suspended').reduce((a, s) => a + (s.pendingPrice?.salePrice ?? s.salePrice ?? 0), 0);
@@ -211,7 +239,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
   );
 
   const tiles = [
-    { label: 'المقبوض هذا الشهر', now: kpi.now.collected, prev: kpi.prev.collected, money: true },
+    { label: period === 'mtd' ? 'المقبوض هذا الشهر' : 'المقبوض', now: kpi.now.collected, prev: kpi.prev.collected, money: true },
     { label: 'صافي الربح الحقيقي', now: kpi.now.net, prev: kpi.prev.net, money: true },
     { label: 'تجديدات واشتراكات', now: kpi.now.renewals, prev: kpi.prev.renewals },
     { label: 'مشتركون جدد', now: kpi.now.fresh, prev: kpi.prev.fresh },
@@ -224,9 +252,15 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
       {/* مؤشرات مع المقارنة */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-sm font-bold text-white flex items-center gap-2"><TrendingUp className="w-4 h-4 text-cyan-400" /> هذا الشهر حتى اليوم</h2>
-          <span className="text-[11px] text-slate-500">مقارنة بنفس الفترة (1–{dayNow}) من الشهر الماضي</span>
+          <h2 className="text-sm font-bold text-white flex items-center gap-2"><TrendingUp className="w-4 h-4 text-cyan-400" /> {period === 'mtd' ? 'هذا الشهر حتى اليوم' : 'الشهر الماضي كاملاً'}</h2>
+          <div className="flex rounded-lg bg-slate-800 border border-slate-700 p-0.5 text-[11px]" role="group" aria-label="فترة المقارنة">
+            {([['mtd', 'هذا الشهر'], ['last', 'الشهر الماضي']] as const).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setPeriod(k)} aria-pressed={period === k}
+                className={`px-2.5 py-1 rounded-md cursor-pointer ${period === k ? 'bg-cyan-600 text-white' : 'text-slate-300'}`}>{l}</button>
+            ))}
+          </div>
         </div>
+        <p className="text-[11px] text-slate-500 mb-2">{period === 'mtd' ? `مقارنة بنفس الفترة (1–${dayNow}) من الشهر الماضي` : 'مقارنة بالشهر الذي قبله'}</p>
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
           {tiles.map(t => (
             <div key={t.label} className="bg-slate-900 border border-slate-800 rounded-xl p-3">
@@ -272,6 +306,142 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
       </Card>
 
       <div className="grid lg:grid-cols-2 gap-4">
+        {/* النمو: الجدد والمسترجعون مقابل المفقودين */}
+        <Card title="نمو الشبكة — 6 أشهر" icon={<Users className="w-4 h-4 text-cyan-400" />}
+          sub={`الصافي خلال 6 أشهر: ${growth6 > 0 ? '+' : ''}${growth6} مشترك • المفقود = انتهى ولم يجدد خلال 30 يوماً`} right={tableBtn('growth')}>
+          {tables.growth ? (
+            <table className="w-full text-xs text-right">
+              <thead className="text-slate-400"><tr><th className="py-1">الشهر</th><th>جدد</th><th>مسترجعون</th><th>مفقودون</th><th>الصافي</th><th>الاحتفاظ</th></tr></thead>
+              <tbody className="divide-y divide-slate-800">{[...movement].reverse().map(m => (
+                <tr key={m.month}><td className="py-1 font-mono" dir="ltr">{m.month}</td><td>{m.newCount}</td><td>{m.returnedCount}</td><td>{m.lostCount}</td>
+                  <td className={m.net < 0 ? 'text-rose-400' : m.net > 0 ? 'text-emerald-400' : ''}>{m.net > 0 ? '+' : ''}{m.net}</td><td>{m.retention === null ? '—' : `${m.retention}%`}</td></tr>
+              ))}</tbody>
+            </table>
+          ) : (
+            <div className="h-48" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={movement} stackOffset="sign" margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid stroke={GRID} vertical={false} />
+                  <XAxis dataKey="label" stroke={AXIS} fontSize={10} tickLine={false} />
+                  <YAxis stroke={AXIS} fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} />
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(148,163,184,0.08)' }} formatter={(v: any, name: any) => [Math.abs(Number(v)), name]} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="gained" name="جدد ومسترجعون" stackId="a" fill={SERIES[0]} radius={[4, 4, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="lostNeg" name="مفقودون" stackId="a" fill={SERIES[1]} radius={[0, 0, 4, 4]} maxBarSize={22} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-2 mt-3 text-[11px]">
+            <div className="rounded-lg bg-slate-950/60 border border-slate-800 px-2 py-1.5">
+              <div className="text-slate-400">نسبة التجديد (الشهر الماضي)</div>
+              <div className="text-white font-bold text-sm">{lastFull?.retention == null ? '—' : `${lastFull.retention}%`}</div>
+            </div>
+            <div className="rounded-lg bg-slate-950/60 border border-slate-800 px-2 py-1.5">
+              <div className="text-slate-400">انقطعوا منذ 7–30 يوماً</div>
+              <div className={`font-bold text-sm ${lapsed.length ? 'text-amber-300' : 'text-white'}`}>{lapsed.length}</div>
+            </div>
+            <div className="rounded-lg bg-slate-950/60 border border-slate-800 px-2 py-1.5">
+              <div className="text-slate-400">مفقودون (أكثر من 30 يوماً)</div>
+              <div className="text-white font-bold text-sm">{lostTotal}</div>
+            </div>
+          </div>
+          {onOpenCampaign && lostTotal > 0 && (
+            <button type="button" onClick={() => onOpenCampaign('lost')}
+              className="mt-3 w-full min-h-10 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-700">
+              <Send className="w-4 h-4" /> افتح حملة استرجاع المنقطعين
+            </button>
+          )}
+        </Card>
+
+        {/* عمر الديون */}
+        {aging.total > 0 && <Card title="عمر الديون" icon={<Hourglass className="w-4 h-4 text-cyan-400" />}
+          sub={`مجموع الديون ${fmt(aging.total)} • الأقدم أصعب تحصيلاً`}
+          right={onOpenDebts && (
+            <button type="button" onClick={onOpenDebts} className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] flex items-center gap-1 cursor-pointer">
+              افتح الديون <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+          )}>
+          <div className="flex h-4 rounded-full overflow-hidden gap-0.5 bg-slate-800">
+            {aging.buckets.filter(b => b.amount > 0).map((b, i) => (
+              <div key={b.key} className="h-full" style={{ width: `${(b.amount / aging.total) * 100}%`, background: ['#c98500', '#d95926', '#e11d48'][aging.buckets.indexOf(b)] ?? SERIES[i] }} title={`${b.label}: ${fmt(b.amount)}`} />
+            ))}
+          </div>
+          <ul className="mt-3 space-y-2 text-xs">
+            {aging.buckets.map((b, i) => (
+              <li key={b.key} className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: ['#c98500', '#d95926', '#e11d48'][i] }} />
+                <span className="text-slate-300 flex-1">{b.label}</span>
+                <span className="text-slate-400">{b.count} مشترك</span>
+                <b className={`w-28 text-left ${b.key === 'old' && b.amount > 0 ? 'text-rose-300' : 'text-white'}`}>{fmt(b.amount)}</b>
+                <span className="w-10 text-left text-slate-500">{Math.round((b.amount / aging.total) * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+          {aging.buckets[2].amount > 0 && (
+            <p className="mt-3 text-[11px] text-rose-200 bg-rose-950/30 border border-rose-900/60 rounded-lg px-2.5 py-1.5">
+              {fmt(aging.buckets[2].amount)} عمرها أكثر من شهرين: تابعها اليوم بخطة تقسيط أو موعد وعد.
+            </p>
+          )}
+        </Card>}
+
+        {/* نتيجة التسويق */}
+        <Card title="نتيجة التسويق هذا الشهر" icon={<Megaphone className="w-4 h-4 text-cyan-400" />} className="lg:col-span-2"
+          sub="مشتركون جدد فعلاً (بدون الاستيراد) ومن أين جاؤوا، ومسار المهتمين"
+          right={onSetAdSpend && (editSpend ? (
+            <form className="flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); onSetAdSpend(thisMonth, Math.max(0, Math.round(Number(spendDraft) || 0))); setEditSpend(false); }}>
+              <label htmlFor="ad-spend" className="text-[11px] text-slate-400">كلفة الإعلانات</label>
+              <input id="ad-spend" type="number" inputMode="numeric" min={0} step={5000} autoFocus value={spendDraft} onChange={e => setSpendDraft(e.target.value)}
+                className="w-32 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-white" placeholder="0" />
+              <button type="submit" aria-label="حفظ كلفة الإعلانات" className="p-1.5 rounded-lg bg-cyan-600 text-white cursor-pointer"><Check className="w-4 h-4" /></button>
+            </form>
+          ) : (
+            <button type="button" onClick={() => { setSpendDraft(String(spendThisMonth || '')); setEditSpend(true); }}
+              className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] flex items-center gap-1 cursor-pointer">
+              <Pencil className="w-3.5 h-3.5" /> {spendThisMonth ? 'عدّل كلفة الإعلانات' : 'أدخل كلفة الإعلانات'}
+            </button>
+          ))}>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+            {[
+              { l: 'مشتركون جدد', v: String(mkt.newCount) },
+              { l: 'بعرض المشترك الجديد', v: String(mkt.withOffer) },
+              { l: 'انتقلوا من شبكة أخرى', v: String(mkt.switched) },
+              { l: 'جاؤوا بدعوة صديق', v: String(mkt.referred) },
+              { l: 'كلفة المشترك الجديد', v: mkt.costPerNew === null ? '—' : fmt(mkt.costPerNew), hint: mkt.adSpend ? `الإعلانات ${fmt(mkt.adSpend)}` : 'أدخل كلفة الإعلانات' },
+            ].map(t => (
+              <div key={t.l} className="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
+                <div className="text-slate-400">{t.l}</div>
+                <div className="text-lg font-bold text-white">{t.v}</div>
+                {t.hint && <div className="text-[11px] text-slate-500">{t.hint}</div>}
+              </div>
+            ))}
+          </div>
+          {mkt.leads.total > 0 ? (
+            <div className="mt-4">
+              <div className="text-[11px] text-slate-400 mb-2 flex items-center gap-1">مسار المهتمين المسجلين هذا الشهر ({mkt.leads.total}){mkt.leads.lost ? ` • خسرنا ${mkt.leads.lost}` : ''}</div>
+              <div className="space-y-1.5">
+                {[
+                  { l: 'سُجّلوا', n: mkt.leads.total },
+                  { l: 'تواصلنا معهم', n: mkt.leads.contacted },
+                  { l: 'حُدد موعد', n: mkt.leads.scheduled },
+                  { l: 'رُكّب لهم', n: mkt.leads.installed },
+                ].map((r, i) => (
+                  <div key={r.l} className="flex items-center gap-2 text-xs">
+                    <span className="w-24 text-slate-300 flex-shrink-0">{r.l}</span>
+                    <div className="flex-1 h-3 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${(r.n / mkt.leads.total) * 100}%`, background: SERIES[i === 3 ? 2 : 0] }} />
+                    </div>
+                    <b className="w-8 text-left text-white">{r.n}</b>
+                    <span className="w-10 text-left text-slate-500">{Math.round((r.n / mkt.leads.total) * 100)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="mt-3 text-[11px] text-slate-500">لا مهتمين مسجلين هذا الشهر. سجّل كل اتصال من الإعلان في صفحة «المهتمون» لترى أين يتوقفون.</p>
+          )}
+        </Card>
+
         {/* اتجاه 12 شهراً */}
         <Card title="التحصيل وصافي الربح — 12 شهراً" icon={<BarChart3 className="w-4 h-4 text-cyan-400" />} sub="الصافي = المقبوض − كلفة الجملة − المصاريف" right={tableBtn('trend')}>
           {!hasTrend ? <p className="text-xs text-slate-500 py-10 text-center">لا توجد وصولات بعد.</p> : tables.trend ? (

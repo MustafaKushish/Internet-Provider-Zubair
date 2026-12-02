@@ -1,6 +1,6 @@
 import React from 'react';
 const DashboardInsights = React.lazy(() => import('./DashboardInsights'));
-import { Expense, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings, TowerPoint } from '../../types/isp';
+import { Expense, Lead, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings, TowerPoint } from '../../types/isp';
 import { netProfitInMonth } from '../../utils/expenses';
 import { planProgress } from '../../utils/installments';
 import { computeTowerStats, sortTowerStats, NO_TOWER_LABEL } from '../../utils/towers';
@@ -38,6 +38,10 @@ interface DashboardViewProps {
   tickets?: SupportTicket[];
   currentUser?: StaffUser;
   onSetTarget?: (target: number) => void;
+  leads?: Lead[];
+  onOpenCampaign?: (segment: 'lost') => void;
+  onOpenDebts?: () => void;
+  onSetAdSpend?: (month: string, amount: number) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -54,6 +58,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   tickets = [],
   currentUser,
   onSetTarget,
+  leads,
+  onOpenCampaign,
+  onOpenDebts,
+  onSetAdSpend,
 }) => {
   // Financial metrics
   // المبيعات المتوقعة = المستحق الفعلي لكل مشترك في دورته الحالية
@@ -198,6 +206,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             settings={settings}
             currentUser={currentUser}
             onSetTarget={onSetTarget}
+            leads={leads}
+            onOpenCampaign={onOpenCampaign}
+            onOpenDebts={onOpenDebts}
+            onSetAdSpend={onSetAdSpend}
           />
         </React.Suspense>
       )}

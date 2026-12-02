@@ -59,11 +59,13 @@ interface MarketingViewProps {
   currentUser: StaffUser;
   onSaveSettings: (patch: Partial<SystemSettings>) => void;
   onOpenProfile: (sub: Subscriber) => void;
+  /** يفتح تبويب الحملات على هذه الفئة */
+  initialSegment?: SegmentId;
 }
 
 export const MarketingView: React.FC<MarketingViewProps> = props => {
-  const [tab, setTab] = useState<Tab>('plan');
-  const [focusSegment, setFocusSegment] = useState<SegmentId | undefined>(undefined);
+  const [tab, setTab] = useState<Tab>(props.initialSegment ? 'campaigns' : 'plan');
+  const [focusSegment, setFocusSegment] = useState<SegmentId | undefined>(props.initialSegment);
   const tabs: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'plan', label: 'التخطيط', icon: ClipboardList },
     { id: 'offers', label: 'العروض', icon: Gift },

@@ -137,6 +137,8 @@ export default function App() {
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses);
   const [devices, setDevices] = useState<Device[]>(loadDevices);
   const [leads, setLeads] = useState<Lead[]>(loadLeads);
+  /** فتح التسويق مباشرة على حملة (من لوحة المؤشرات) */
+  const [marketingSegment, setMarketingSegment] = useState<'lost' | undefined>(undefined);
 
   // الوضع البسيط (شاشة واحدة بأزرار كبيرة) يُحفظ لكل مستخدم على هذا الجهاز، ويبدأ مفعلاً
   const simpleKey = `sas_simple_mode_${currentUser.username}`;
@@ -174,6 +176,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const safeActiveTab = canAccessTab(currentUser.role, activeTab) ? activeTab : 'home';
+  // الحملة المختارة من اللوحة تُستعمل مرة واحدة: عند مغادرة التسويق يعود لفتح «التخطيط»
+  useEffect(() => { if (safeActiveTab !== 'marketing') setMarketingSegment(undefined); }, [safeActiveTab]);
 
   const [isTowerModalOpen, setIsTowerModalOpen] = useState(false);
   const [towerToEdit, setTowerToEdit] = useState<TowerPoint | null>(null);
@@ -1282,6 +1286,10 @@ export default function App() {
             onSetTarget={currentUser.role === 'admin' ? (t) => { setSettings(prev => ({ ...prev, monthlyTarget: t || undefined })); notify(t ? `هدف الشهر: ${formatCurrency(t, settings.currency)}` : 'الهدف تلقائي حسب المشتركين.', 'success'); } : undefined}
             towerPoints={towerPoints}
             settings={settings}
+            leads={leads}
+            onOpenCampaign={(seg) => { setMarketingSegment(seg); setActiveTab('marketing'); }}
+            onOpenDebts={() => setActiveTab('debts')}
+            onSetAdSpend={currentUser.role === 'admin' ? (month, amount) => { setSettings(prev => { const next = { ...(prev.adSpend || {}) }; if (amount) next[month] = amount; else delete next[month]; return { ...prev, adSpend: next }; }); notify(amount ? `كلفة الإعلانات هذا الشهر: ${formatCurrency(amount, settings.currency)}` : 'حُذفت كلفة الإعلانات لهذا الشهر.', 'success'); } : undefined}
             onOpenTowers={() => setActiveTab('towers')}
             onOpenDebt={(sub) => setDebtSubscriberId(sub.id)}
             onRenew={(sub) => {
@@ -1350,6 +1358,7 @@ export default function App() {
               setSettings(prev => ({ ...prev, ...patch }));
             }}
             onOpenProfile={(sub) => setProfileSubscriberId(sub.id)}
+            initialSegment={marketingSegment}
           />
         )}
 

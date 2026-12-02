@@ -212,6 +212,7 @@ export interface SystemSettings {
   whatsappFooter: string;
   advisorProvider?: 'auto' | 'gemini' | 'workers' | 'claude'; // محرك المستشار الذكي
   monthlyTarget?: number;  // هدف التحصيل الشهري (لوحة المؤشرات)
+  adSpend?: Record<string, number>; // كلفة الإعلانات لكل شهر YYYY-MM (كلفة المشترك الجديد في اللوحة)
   advisorNotes?: string;   // «معلومات عملي» للمستشار: كلف، منافسون، سعة الأبراج، أهداف (بدون بيانات شخصية)
   promotions?: Promotion[];      // العروض (يديرها المدير)
   marketingPlan?: PlanItem[];    // خطة التسويق (يديرها المدير، يقرؤها المكتب)
