@@ -145,6 +145,7 @@ export interface TowerPoint {
   ipRange?: string;
   lat?: number;
   lng?: number;
+  capacity?: number;    // أقصى عدد مشتركين يتحمله البرج (لنسبة الحمل)
   monitorHost?: string; // عنوان IP محلي لجهاز البرج: تطبيق ويندوز في المحل يفحصه ويبلّغ عند التوقف
 }
 

@@ -3,26 +3,10 @@ const DashboardInsights = React.lazy(() => import('./DashboardInsights'));
 import { Expense, Lead, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings, TowerPoint } from '../../types/isp';
 import { netProfitInMonth } from '../../utils/expenses';
 import { planProgress } from '../../utils/installments';
-import { computeTowerStats, sortTowerStats, NO_TOWER_LABEL } from '../../utils/towers';
-import { debtInMonths, formatMonthsAr, monthsLate } from '../../utils/debt';
 import { formatCurrency, getDaysRemaining, getAmountDue, getRemainingDebt, getPaymentCost } from '../../utils/storage';
 import { todayStr } from '../../utils/dates';
 import { CountUp } from '../ui/CountUp';
-import {
-  DollarSign,
-  TrendingUp,
-  AlertTriangle,
-  Users,
-  Server,
-  TowerControl,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  MessageSquare,
-  RefreshCw,
-  PieChart,
-  ShieldAlert
-} from 'lucide-react';
+import { DollarSign, TrendingUp, AlertTriangle, Server, CheckCircle2, Clock } from 'lucide-react';
 
 interface DashboardViewProps {
   subscribers: Subscriber[];
@@ -31,8 +15,6 @@ interface DashboardViewProps {
   settings: SystemSettings;
   onOpenTowers?: () => void;
   onOpenDebt?: (sub: Subscriber) => void;
-  onRenew: (sub: Subscriber) => void;
-  onSendWhatsApp: (sub: Subscriber, defaultTab?: any) => void;
   expenses?: Expense[];
   onOpenCash?: () => void;
   tickets?: SupportTicket[];
@@ -51,8 +33,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   settings,
   onOpenTowers,
   onOpenDebt,
-  onRenew,
-  onSendWhatsApp,
   expenses = [],
   onOpenCash,
   tickets = [],
@@ -78,33 +58,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const activeCount = subscribers.filter(s => s.status === 'active').length;
   const expiringSoonCount = subscribers.filter(s => s.status === 'expiring_soon').length;
   const expiredCount = subscribers.filter(s => s.status === 'expired').length;
-
-  // Urgent subscribers needing attention (expiring within 2 days or expired)
-  const urgentSubscribers = subscribers
-    .filter(s => {
-      const days = getDaysRemaining(s.expiryDate);
-      return days <= 2;
-    })
-    .sort((a, b) => getDaysRemaining(a.expiryDate) - getDaysRemaining(b.expiryDate));
-
-  // Top Debtors
-  const topDebtors = subscribers
-    .filter(s => getRemainingDebt(s) > 0)
-    .sort((a, b) => getRemainingDebt(b) - getRemainingDebt(a))
-    .slice(0, 5);
-
-  // Group by Provider
-  const providerStats = subscribers.reduce((acc, s) => {
-    acc[s.upstreamProvider] = (acc[s.upstreamProvider] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-
-  // إحصائيات الأبراج: الأعلى ربحاً شهرياً أولاً
-  const towerRanking = sortTowerStats(
-    computeTowerStats(subscribers, payments, towerPoints).filter(t => t.subscribers > 0),
-    'monthlyProfit',
-  );
-  const maxTowerProfit = Math.max(1, ...towerRanking.map(t => t.monthlyProfit));
 
   // ---------- ملخص اليوم ----------
   const today = todayStr();
@@ -210,6 +163,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onOpenCampaign={onOpenCampaign}
             onOpenDebts={onOpenDebts}
             onSetAdSpend={onSetAdSpend}
+            towers={towerPoints}
+            onOpenTowers={onOpenTowers}
           />
         </React.Suspense>
       )}
@@ -220,9 +175,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="w-12 h-12 rounded-xl bg-cyan-600/20 text-cyan-400 mx-auto flex items-center justify-center">
             <CheckCircle2 className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-bold text-white">منظومة شبكة أولاد كشيش جاهزة للعمل الفعلي</h3>
+          <h3 className="text-base font-bold text-white">لا مشتركين بعد</h3>
           <p className="text-xs text-slate-400 max-w-lg mx-auto">
-            تم مسح وتفريغ كافة البيانات التجريبية بنجاح. يمكنك الآن البدء بإضافة المشتركين الحقيقيين عبر زر (إضافة مشترك) أو (استيراد من إكسل) لعرض الإحصائيات والأرباح في هذه اللوحة.
+            أضف مشتركك الأول أو استورد قائمتك من إكسل، وستظهر هنا الأرباح والتحصيل والنمو.
           </p>
         </div>
       )}
@@ -298,34 +253,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* حسب المزود: يظهر فقط عند وجود أكثر من مزود (القوائم الطويلة صارت في الرئيسية والديون والأبراج) */}
-      {Object.keys(providerStats).length > 1 && (
-        <div className="grid grid-cols-1 gap-6">
-        {/* By Provider */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
-          <div className="flex items-center gap-2 mb-4">
-            <Server className="w-5 h-5 text-indigo-400" />
-            <h3 className="font-bold text-white text-sm">توزيع الخطوط حسب المزود الرئيسي</h3>
-          </div>
-          <div className="space-y-3">
-            {Object.entries(providerStats).map(([prov, count]) => {
-              const pct = subscribers.length > 0 ? Math.round((count / subscribers.length) * 100) : 0;
-              return (
-                <div key={prov} className="space-y-1">
-                  <div className="flex justify-between text-xs font-semibold">
-                    <span className="text-slate-200">{prov}</span>
-                    <span className="text-indigo-400">{count} خط ({pct}%)</span>
-                  </div>
-                  <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                    <div className="bg-indigo-500 h-2 rounded-full" style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        </div>
-      )}
     </div>
   );
 };

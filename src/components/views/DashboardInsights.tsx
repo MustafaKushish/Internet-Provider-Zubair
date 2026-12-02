@@ -1,17 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from 'recharts';
-import { Expense, Lead, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings } from '../../types/isp';
+import { Expense, Lead, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings, TowerPoint } from '../../types/isp';
 import { formatCurrency, getDaysRemaining, getPaymentCost } from '../../utils/storage';
 import { expensesInMonth, sumAmounts, PAYMENT_METHOD_LABELS } from '../../utils/expenses';
 import { importedIds, LOST_AFTER_DAYS, lastMonthKeys, subscriberMovement } from '../../utils/growth';
-import { debtAging, marketingStats, recentlyLapsed } from '../../utils/dashboardStats';
+import { costBreakdown, customerValue, debtAging, LOAD_WARN_PCT, marketingExpenses, marketingStats, recentlyLapsed, towerHealth } from '../../utils/dashboardStats';
+import { EMPTY_LAYOUT, loadLayout, moveCard, orderedIds, saveLayout, toggleHidden, type DashLayout } from '../../utils/dashboardLayout';
+import { useTowerUptime } from '../../hooks/useTowerUptime';
+import { formatMonthsAr } from '../../utils/debt';
 import { NO_TOWER_LABEL, normTower } from '../../utils/towers';
 import { addMonthsToDateStr, diffDays, todayStr } from '../../utils/dates';
 import {
   ArrowUpRight, ArrowDownRight, Minus, Target, TrendingUp, CalendarRange, Users, Layers, Wallet, UserCheck, Wrench, Table2, BarChart3, Pencil, Check,
-  Megaphone, Hourglass, Send, ChevronLeft,
+  Megaphone, Hourglass, Send, ChevronLeft, Gem, PieChart, RadioTower, SlidersHorizontal, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw,
 } from 'lucide-react';
 
 /*
@@ -38,7 +41,20 @@ interface Props {
   onOpenDebts?: () => void;
   /** المدير فقط: كلفة الإعلانات لشهر YYYY-MM */
   onSetAdSpend?: (month: string, amount: number) => void;
+  towers?: TowerPoint[];
+  onOpenTowers?: () => void;
 }
+
+/** البطاقات القابلة للإخفاء والترتيب (kpi و target تبقيان أعلى اللوحة: إخفاء فقط) */
+const CARDS: Array<[string, string]> = [
+  ['kpi', 'مؤشرات الشهر والمقارنة'], ['target', 'هدف التحصيل الشهري'],
+  ['growth', 'نمو الشبكة'], ['aging', 'عمر الديون'], ['marketing', 'نتيجة التسويق'], ['value', 'قيمة المشترك'],
+  ['costs', 'أين يذهب المال'], ['towers', 'الأبراج: الحمل والتوفر'], ['trend', 'التحصيل وصافي الربح'], ['forecast', 'التجديدات المتوقعة'],
+  ['status', 'حالة المشتركين'], ['plans', 'الباقات والمزودون'], ['methods', 'طرق الدفع'], ['staff', 'تحصيل الموظفين'], ['tickets', 'الدعم الفني'],
+];
+const TOP_CARDS = ['kpi', 'target'];
+const GRID_IDS = CARDS.map(c => c[0]).filter(id => !TOP_CARDS.includes(id));
+const LayoutCtx = React.createContext<{ hidden: string[]; order: string[] }>({ hidden: [], order: [] });
 
 const compact = (n: number) => {
   const a = Math.abs(n);
@@ -63,8 +79,12 @@ function Delta({ now, prev, money, fmt }: { now: number; prev: number; money?: b
   );
 }
 
-const Card: React.FC<{ title: string; icon: React.ReactNode; sub?: string; right?: React.ReactNode; children: React.ReactNode; className?: string }> = ({ title, icon, sub, right, children, className = '' }) => (
-  <section className={`bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl min-w-0 ${className}`}>
+const Card: React.FC<{ cid?: string; title: string; icon: React.ReactNode; sub?: string; right?: React.ReactNode; children: React.ReactNode; className?: string }> = ({ cid, title, icon, sub, right, children, className = '' }) => {
+  const layout = useContext(LayoutCtx);
+  if (cid && layout.hidden.includes(cid)) return null;
+  const order = cid ? layout.order.indexOf(cid) : -1;
+  return (
+  <section className={`bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl min-w-0 ${className}`} style={order >= 0 ? { order } : undefined}>
     <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
       <div>
         <h3 className="text-sm font-bold text-white flex items-center gap-2">{icon}{title}</h3>
@@ -74,11 +94,12 @@ const Card: React.FC<{ title: string; icon: React.ReactNode; sub?: string; right
     </div>
     {children}
   </section>
-);
+  );
+};
 
 const tooltipStyle = { background: '#020617', border: '1px solid #334155', borderRadius: 12, fontSize: 12, color: '#e2e8f0' };
 
-export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expenses, tickets, settings, currentUser, onSetTarget, leads = [], onOpenCampaign, onOpenDebts, onSetAdSpend }) => {
+export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expenses, tickets, settings, currentUser, onSetTarget, leads = [], onOpenCampaign, onOpenDebts, onSetAdSpend, towers = [], onOpenTowers }) => {
   const fmt = (n: number) => formatCurrency(Math.round(n), settings.currency);
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
@@ -93,6 +114,13 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
   const [period, setPeriod] = useState<'mtd' | 'last'>('mtd');
   const [editSpend, setEditSpend] = useState(false);
   const [spendDraft, setSpendDraft] = useState('');
+  // ترتيب البطاقات وإخفاؤها: لكل مستخدم على هذا الجهاز
+  const [layout, setLayoutRaw] = useState<DashLayout>(() => loadLayout(currentUser.username));
+  const setLayout = (l: DashLayout) => { setLayoutRaw(l); saveLayout(currentUser.username, l); };
+  const [customize, setCustomize] = useState(false);
+  const gridOrder = orderedIds(GRID_IDS, layout);
+  const layoutCtx = useMemo(() => ({ hidden: layout.hidden, order: gridOrder }), [layout.hidden, gridOrder.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const outageLog = useTowerUptime(towers.some(t => !!t.monitorHost));
 
   // ---------- مؤشرات الشهر حتى اليوم مقارنة بنفس الفترة من الشهر الماضي ----------
   const kpi = useMemo(() => {
@@ -129,8 +157,24 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
   const aging = useMemo(() => debtAging(subscribers, today), [subscribers, today]);
 
   // ---------- نتيجة التسويق هذا الشهر ----------
-  const spendThisMonth = settings.adSpend?.[thisMonth] || 0;
+  const manualSpend = settings.adSpend?.[thisMonth] || 0;
+  // بدون إدخال يدوي: مصاريف «تسويق وإعلان» المسجلة في الصندوق
+  const spendThisMonth = manualSpend || marketingExpenses(expenses, thisMonth);
   const mkt = useMemo(() => marketingStats(subscribers, leads, thisMonth, spendThisMonth), [subscribers, leads, thisMonth, spendThisMonth]);
+
+  // ---------- قيمة المشترك، المصاريف، الأبراج ----------
+  const value = useMemo(() => customerValue(subscribers, movement), [subscribers, movement]);
+  const costs = useMemo(() => costBreakdown(expenses, payments, subscribers, thisMonth), [expenses, payments, subscribers, thisMonth]);
+  const health = useMemo(() => towerHealth(subscribers, towers, outageLog, Date.now()), [subscribers, towers, outageLog]);
+  const loaded = health.filter(h => h.load !== null).sort((a, b) => b.load! - a.load!);
+  const overloaded = loaded.filter(h => h.load! >= LOAD_WARN_PCT);
+  const monitoredUp = health.filter(h => h.uptime !== null);
+  const avgUptime = monitoredUp.length ? Math.round(monitoredUp.reduce((a, h) => a + h.uptime!, 0) / monitoredUp.length * 10) / 10 : null;
+  const providerRows = useMemo(() => {
+    const m = new Map<string, number>();
+    subscribers.forEach(s => { const k = s.upstreamProvider || 'غير محدد'; m.set(k, (m.get(k) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [subscribers]);
 
   // ---------- هدف الشهر ----------
   const expectedMonthly = subscribers.filter(s => s.status !== 'suspended').reduce((a, s) => a + (s.pendingPrice?.salePrice ?? s.salePrice ?? 0), 0);
@@ -248,9 +292,52 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
   ];
 
   return (
+    <LayoutCtx.Provider value={layoutCtx}>
     <div className="space-y-4" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      {/* تخصيص اللوحة */}
+      <div className="flex justify-end -mb-2">
+        <button type="button" onClick={() => setCustomize(c => !c)} aria-expanded={customize}
+          className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs flex items-center gap-1.5 cursor-pointer hover:bg-slate-700">
+          <SlidersHorizontal className="w-4 h-4" /> {customize ? 'أغلق التخصيص' : 'خصّص اللوحة'}
+        </button>
+      </div>
+      {customize && (
+        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4" aria-label="تخصيص اللوحة">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-bold text-white">اختر البطاقات وترتيبها</h3>
+              <p className="text-[11px] text-slate-500">يُحفظ لك على هذا الجهاز فقط. البطاقات الفارغة تُخفى تلقائياً.</p>
+            </div>
+            <button type="button" onClick={() => setLayout(EMPTY_LAYOUT)} className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] flex items-center gap-1 cursor-pointer">
+              <RotateCcw className="w-3.5 h-3.5" /> أعد الترتيب الافتراضي
+            </button>
+          </div>
+          <ul className="grid sm:grid-cols-2 gap-1.5">
+            {[...TOP_CARDS, ...gridOrder].map(id => {
+              const title = CARDS.find(c => c[0] === id)?.[1] || id;
+              const shown = !layout.hidden.includes(id);
+              const i = gridOrder.indexOf(id);
+              return (
+                <li key={id} className={`flex items-center gap-1.5 rounded-xl border px-2 py-1.5 ${shown ? 'border-slate-700 bg-slate-950/40' : 'border-slate-800 opacity-60'}`}>
+                  <button type="button" onClick={() => setLayout(toggleHidden(layout, id))} aria-pressed={shown}
+                    className="flex-1 flex items-center gap-2 text-right text-xs text-slate-200 cursor-pointer min-h-9">
+                    {shown ? <Eye className="w-4 h-4 text-cyan-300" /> : <EyeOff className="w-4 h-4 text-slate-500" />}{title}
+                  </button>
+                  {i >= 0 && <>
+                    <button type="button" disabled={i === 0} onClick={() => setLayout(moveCard(layout, GRID_IDS, id, -1))} aria-label={`انقل «${title}» للأعلى`}
+                      className="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-default"><ArrowUp className="w-4 h-4" /></button>
+                    <button type="button" disabled={i === gridOrder.length - 1} onClick={() => setLayout(moveCard(layout, GRID_IDS, id, 1))} aria-label={`انقل «${title}» للأسفل`}
+                      className="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-default"><ArrowDown className="w-4 h-4" /></button>
+                  </>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {/* مؤشرات مع المقارنة */}
-      <div>
+      {!layout.hidden.includes('kpi') && <div>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-bold text-white flex items-center gap-2"><TrendingUp className="w-4 h-4 text-cyan-400" /> {period === 'mtd' ? 'هذا الشهر حتى اليوم' : 'الشهر الماضي كاملاً'}</h2>
           <div className="flex rounded-lg bg-slate-800 border border-slate-700 p-0.5 text-[11px]" role="group" aria-label="فترة المقارنة">
@@ -270,10 +357,11 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* هدف الشهر */}
       <Card
+        cid="target"
         title="هدف التحصيل الشهري"
         icon={<Target className="w-4 h-4 text-cyan-400" />}
         sub={settings.monthlyTarget ? 'هدف يحدده المدير' : 'الهدف الافتراضي = رسوم شهر لكل المشتركين غير الموقوفين'}
@@ -307,7 +395,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
 
       <div className="grid lg:grid-cols-2 gap-4">
         {/* النمو: الجدد والمسترجعون مقابل المفقودين */}
-        <Card title="نمو الشبكة — 6 أشهر" icon={<Users className="w-4 h-4 text-cyan-400" />}
+        <Card cid="growth" title="نمو الشبكة — 6 أشهر" icon={<Users className="w-4 h-4 text-cyan-400" />}
           sub={`الصافي خلال 6 أشهر: ${growth6 > 0 ? '+' : ''}${growth6} مشترك • المفقود = انتهى ولم يجدد خلال 30 يوماً`} right={tableBtn('growth')}>
           {tables.growth ? (
             <table className="w-full text-xs text-right">
@@ -355,7 +443,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>
 
         {/* عمر الديون */}
-        {aging.total > 0 && <Card title="عمر الديون" icon={<Hourglass className="w-4 h-4 text-cyan-400" />}
+        {aging.total > 0 && <Card cid="aging" title="عمر الديون" icon={<Hourglass className="w-4 h-4 text-cyan-400" />}
           sub={`مجموع الديون ${fmt(aging.total)} • الأقدم أصعب تحصيلاً`}
           right={onOpenDebts && (
             <button type="button" onClick={onOpenDebts} className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] flex items-center gap-1 cursor-pointer">
@@ -386,7 +474,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>}
 
         {/* نتيجة التسويق */}
-        <Card title="نتيجة التسويق هذا الشهر" icon={<Megaphone className="w-4 h-4 text-cyan-400" />} className="lg:col-span-2"
+        <Card cid="marketing" title="نتيجة التسويق هذا الشهر" icon={<Megaphone className="w-4 h-4 text-cyan-400" />} className="lg:col-span-2"
           sub="مشتركون جدد فعلاً (بدون الاستيراد) ومن أين جاؤوا، ومسار المهتمين"
           right={onSetAdSpend && (editSpend ? (
             <form className="flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); onSetAdSpend(thisMonth, Math.max(0, Math.round(Number(spendDraft) || 0))); setEditSpend(false); }}>
@@ -396,9 +484,9 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
               <button type="submit" aria-label="حفظ كلفة الإعلانات" className="p-1.5 rounded-lg bg-cyan-600 text-white cursor-pointer"><Check className="w-4 h-4" /></button>
             </form>
           ) : (
-            <button type="button" onClick={() => { setSpendDraft(String(spendThisMonth || '')); setEditSpend(true); }}
+            <button type="button" onClick={() => { setSpendDraft(String(manualSpend || '')); setEditSpend(true); }}
               className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] flex items-center gap-1 cursor-pointer">
-              <Pencil className="w-3.5 h-3.5" /> {spendThisMonth ? 'عدّل كلفة الإعلانات' : 'أدخل كلفة الإعلانات'}
+              <Pencil className="w-3.5 h-3.5" /> {manualSpend ? 'عدّل كلفة الإعلانات' : 'أدخل كلفة الإعلانات'}
             </button>
           ))}>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
@@ -407,7 +495,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
               { l: 'بعرض المشترك الجديد', v: String(mkt.withOffer) },
               { l: 'انتقلوا من شبكة أخرى', v: String(mkt.switched) },
               { l: 'جاؤوا بدعوة صديق', v: String(mkt.referred) },
-              { l: 'كلفة المشترك الجديد', v: mkt.costPerNew === null ? '—' : fmt(mkt.costPerNew), hint: mkt.adSpend ? `الإعلانات ${fmt(mkt.adSpend)}` : 'أدخل كلفة الإعلانات' },
+              { l: 'كلفة المشترك الجديد', v: mkt.costPerNew === null ? '—' : fmt(mkt.costPerNew), hint: mkt.adSpend ? `الإعلانات ${fmt(mkt.adSpend)}${manualSpend ? '' : ' (من مصاريف التسويق)'}` : 'أدخل كلفة الإعلانات' },
             ].map(t => (
               <div key={t.l} className="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
                 <div className="text-slate-400">{t.l}</div>
@@ -442,8 +530,76 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
           )}
         </Card>
 
+        {/* قيمة المشترك */}
+        {value.arpu > 0 && <Card cid="value" title="قيمة المشترك" icon={<Gem className="w-4 h-4 text-cyan-400" />}
+          sub="كم يربح المشترك شهرياً وطوال بقائه، وكم يستحق أن تصرف لكسب مشترك جديد">
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3"><div className="text-slate-400">متوسط الباقة شهرياً</div><div className="text-lg font-bold text-white">{fmt(value.arpu)}</div></div>
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3"><div className="text-slate-400">متوسط الربح شهرياً</div><div className="text-lg font-bold text-white">{fmt(value.profitPerMonth)}</div></div>
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
+              <div className="text-slate-400">مدة بقاء المشترك المتوقعة</div>
+              <div className="text-lg font-bold text-white">{value.lifetimeMonths === null ? '—' : value.lifetimeMonths >= 60 ? '+5 سنوات' : formatMonthsAr(value.lifetimeMonths)}</div>
+              {value.churnPct !== null && <div className="text-[11px] text-slate-500">نفقد {value.churnPct}% شهرياً</div>}
+            </div>
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3"><div className="text-slate-400">ربح المشترك طوال بقائه</div><div className="text-lg font-bold text-emerald-300">{value.lifetimeValue === null ? '—' : fmt(value.lifetimeValue)}</div></div>
+          </div>
+          {value.maxCostPerNew !== null && value.maxCostPerNew > 0 && (
+            <p className="mt-3 text-[11px] text-cyan-100 bg-cyan-950/30 border border-cyan-900/60 rounded-lg px-2.5 py-1.5">
+              الإعلان مربح ما دامت كلفة المشترك الجديد أقل من <b>{fmt(value.maxCostPerNew)}</b> (ثلث ربحه طوال بقائه){mkt.costPerNew !== null ? ` • الآن ${fmt(mkt.costPerNew)}` : ''}.
+            </p>
+          )}
+        </Card>}
+
+        {/* أين يذهب المال */}
+        {costs.total > 0 && <Card cid="costs" title="أين يذهب المال هذا الشهر" icon={<PieChart className="w-4 h-4 text-cyan-400" />}
+          sub={`مجموع التكاليف ${fmt(costs.total)} • من الوصولات والصندوق`}>
+          <div className="flex h-4 rounded-full overflow-hidden gap-0.5 bg-slate-800">
+            {costs.rows.map(r => <div key={r.key} className={`h-full ${r.color}`} style={{ width: `${(r.amount / costs.total) * 100}%` }} title={`${r.label}: ${fmt(r.amount)}`} />)}
+          </div>
+          <ul className="mt-3 space-y-1.5 text-xs">
+            {costs.rows.map(r => (
+              <li key={r.key} className="flex items-center gap-2">
+                <span className={`w-2.5 h-2.5 rounded-sm flex-shrink-0 ${r.color}`} />
+                <span className="text-slate-300 flex-1 truncate">{r.label}</span>
+                <b className="text-white">{fmt(r.amount)}</b>
+                <span className="w-10 text-left text-slate-500">{Math.round((r.amount / costs.total) * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        </Card>}
+
+        {/* الأبراج: الحمل والتوفر (ملخص؛ التفاصيل في صفحة الأبراج) */}
+        {(loaded.length > 0 || avgUptime !== null) && <Card cid="towers" title="الأبراج: الحمل والتوفر" icon={<RadioTower className="w-4 h-4 text-cyan-400" />}
+          sub="التوفر = نسبة عمل البرج خلال 30 يوماً حسب مراقبة تطبيق ويندوز"
+          right={onOpenTowers && (
+            <button type="button" onClick={onOpenTowers} className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] flex items-center gap-1 cursor-pointer">
+              افتح الأبراج <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+          )}>
+          <div className="grid grid-cols-3 gap-2 text-[11px]">
+            <div className="rounded-lg bg-slate-950/60 border border-slate-800 px-2 py-1.5"><div className="text-slate-400">متوسط التوفر</div><div className="text-white font-bold text-sm">{avgUptime === null ? '—' : `${avgUptime}%`}</div></div>
+            <div className="rounded-lg bg-slate-950/60 border border-slate-800 px-2 py-1.5"><div className="text-slate-400">انقطاعات 30 يوماً</div><div className="text-white font-bold text-sm">{monitoredUp.reduce((a, h) => a + h.outages, 0)}</div></div>
+            <div className="rounded-lg bg-slate-950/60 border border-slate-800 px-2 py-1.5"><div className="text-slate-400">أبراج فوق {LOAD_WARN_PCT}%</div><div className={`font-bold text-sm ${overloaded.length ? 'text-amber-300' : 'text-white'}`}>{overloaded.length}</div></div>
+          </div>
+          {loaded.length > 0 ? (
+            <ul className="mt-3 space-y-2 text-xs">
+              {loaded.slice(0, 4).map(h => (
+                <li key={h.name}>
+                  <div className="flex justify-between gap-2 mb-1">
+                    <span className="text-slate-300 truncate">{h.name} <span className="text-slate-500">• {h.subscribers} من {h.capacity}</span></span>
+                    <b className={h.load! >= LOAD_WARN_PCT ? 'text-amber-300' : 'text-white'}>{h.load}%</b>
+                  </div>
+                  <div className="h-2 bg-slate-800 rounded-full overflow-hidden"><div className={`h-full rounded-full ${h.load! >= LOAD_WARN_PCT ? 'bg-amber-500' : 'bg-[#3987e5]'}`} style={{ width: `${Math.min(100, h.load!)}%` }} /></div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-[11px] text-slate-500">أدخل سعة كل برج (عند تعديل البرج) لترى نسبة الحمل ومتى يحتاج توسعة.</p>
+          )}
+        </Card>}
+
         {/* اتجاه 12 شهراً */}
-        <Card title="التحصيل وصافي الربح — 12 شهراً" icon={<BarChart3 className="w-4 h-4 text-cyan-400" />} sub="الصافي = المقبوض − كلفة الجملة − المصاريف" right={tableBtn('trend')}>
+        <Card cid="trend" title="التحصيل وصافي الربح — 12 شهراً" icon={<BarChart3 className="w-4 h-4 text-cyan-400" />} sub="الصافي = المقبوض − كلفة الجملة − المصاريف" right={tableBtn('trend')}>
           {!hasTrend ? <p className="text-xs text-slate-500 py-10 text-center">لا توجد وصولات بعد.</p> : tables.trend ? (
             <table className="w-full text-xs text-right">
               <thead className="text-slate-400"><tr><th className="py-1">الشهر</th><th>المقبوض</th><th>الصافي</th><th>وصولات</th></tr></thead>
@@ -469,7 +625,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>
 
         {/* توقع 30 يوماً */}
-        <Card title="التجديدات المتوقعة — 30 يوماً" icon={<CalendarRange className="w-4 h-4 text-cyan-400" />}
+        <Card cid="forecast" title="التجديدات المتوقعة — 30 يوماً" icon={<CalendarRange className="w-4 h-4 text-cyan-400" />}
           sub={`${forecastCount} مشترك ينتهي اشتراكه = ${fmt(forecastTotal)} متوقع (بالأسعار الجديدة إن وجدت)`} right={tableBtn('forecast')}>
           {tables.forecast ? (
             <table className="w-full text-xs text-right">
@@ -506,7 +662,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>
 
         {/* حالة المشتركين */}
-        <Card title="حالة المشتركين" icon={<Users className="w-4 h-4 text-cyan-400" />} sub={`${statusTotal} مشترك (بدون المؤرشفين)`}>
+        <Card cid="status" title="حالة المشتركين" icon={<Users className="w-4 h-4 text-cyan-400" />} sub={`${statusTotal} مشترك (بدون المؤرشفين)`}>
           <div className="flex h-4 rounded-full overflow-hidden gap-0.5 bg-slate-800">
             {statusRows.map(r => <div key={r.key} className={`${r.cls} h-full`} style={{ width: `${(r.n / statusTotal) * 100}%` }} title={`${r.label}: ${r.n}`} />)}
           </div>
@@ -521,7 +677,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>
 
         {/* الباقات */}
-        <Card title="الباقات: المشتركون والإيراد الشهري" icon={<Layers className="w-4 h-4 text-cyan-400" />} sub="الإيراد المتوقع شهرياً لكل باقة وربحه">
+        <Card cid="plans" title="الباقات والمزودون" icon={<Layers className="w-4 h-4 text-cyan-400" />} sub="الإيراد المتوقع شهرياً لكل باقة وربحه، وتوزيع الخطوط على المزودين">
           <ul className="space-y-2.5 text-xs">
             {planRows.slice(0, 8).map(r => (
               <li key={r.plan}>
@@ -533,10 +689,16 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
               </li>
             ))}
           </ul>
+          {providerRows.length > 1 && (
+            <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-slate-800 text-[11px]">
+              <span className="text-slate-400">المزودون:</span>
+              {providerRows.map(([prov, n]) => <span key={prov} className="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-200">{prov}: {n} ({Math.round((n / subscribers.length) * 100)}%)</span>)}
+            </div>
+          )}
         </Card>
 
         {/* طرق الدفع (تُخفى إن لم تكن هناك وصولات) */}
-        {methods.length > 0 && <Card title="طرق الدفع هذا الشهر" icon={<Wallet className="w-4 h-4 text-cyan-400" />} sub={`${monthPayments.length} وصل`}>
+        {methods.length > 0 && <Card cid="methods" title="طرق الدفع هذا الشهر" icon={<Wallet className="w-4 h-4 text-cyan-400" />} sub={`${monthPayments.length} وصل`}>
           {methods.length === 0 ? <p className="text-xs text-slate-500">لا وصولات هذا الشهر بعد.</p> : (
             <>
               <div className="flex h-4 rounded-full overflow-hidden gap-0.5 bg-slate-800">
@@ -555,7 +717,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>}
 
         {/* الموظفون */}
-        {staff.length > 0 && <Card title="تحصيل الموظفين هذا الشهر" icon={<UserCheck className="w-4 h-4 text-cyan-400" />} sub="من قبض كم (حسب الوصولات)">
+        {staff.length > 0 && <Card cid="staff" title="تحصيل الموظفين هذا الشهر" icon={<UserCheck className="w-4 h-4 text-cyan-400" />} sub="من قبض كم (حسب الوصولات)">
           {staff.length === 0 ? <p className="text-xs text-slate-500">لا وصولات هذا الشهر بعد.</p> : (
             <ul className="space-y-2.5 text-xs">
               {staff.map(s => (
@@ -572,7 +734,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>}
 
         {/* البلاغات (تُخفى إن لم يكن هناك بلاغات) */}
-        {(openTickets.length > 0 || recentTickets.length > 0) && <Card title="الدعم الفني" icon={<Wrench className="w-4 h-4 text-cyan-400" />} sub="آخر 30 يوماً" className="lg:col-span-2">
+        {(openTickets.length > 0 || recentTickets.length > 0) && <Card cid="tickets" title="الدعم الفني" icon={<Wrench className="w-4 h-4 text-cyan-400" />} sub="آخر 30 يوماً" className="lg:col-span-2">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
             <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3"><div className="text-slate-400">مفتوحة الآن</div><div className={`text-lg font-bold ${openTickets.length ? 'text-amber-300' : 'text-white'}`}>{openTickets.length}</div></div>
             <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3"><div className="text-slate-400">بلاغات جديدة</div><div className="text-lg font-bold text-white">{recentTickets.length}</div></div>
@@ -588,6 +750,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
         </Card>}
       </div>
     </div>
+    </LayoutCtx.Provider>
   );
 };
 

@@ -7,6 +7,7 @@
  */
 import { baghdadToday, computeDigest, computeMonthly, digestText, monthlyText, previousMonth, worthSending, type Digest, type DigestSubscriber, type MonthlySummary } from '../shared/digest';
 import { generateVapidKeys, vapidAuthorization, type VapidKeys } from '../shared/vapid';
+import { updateOutages, type OutageLog } from '../shared/towerUptime';
 
 export const PUSH_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push_subs (
@@ -98,12 +99,21 @@ async function readTowerAlert(db: D1Database): Promise<TowerAlert | null> {
   try { return v ? JSON.parse(v) as TowerAlert : null; } catch { return null; }
 }
 
+/** سجل الانقطاعات (لنسبة توفر الأبراج في اللوحة) */
+export async function readOutageLog(db: D1Database): Promise<OutageLog | null> {
+  const v = await readMeta(db, 'tower_outages');
+  try { return v ? JSON.parse(v) as OutageLog : null; } catch { return null; }
+}
+
 /** يحفظ قائمة الأبراج المتوقفة؛ عند توقف برج جديد يُرسل إشعاراً فورياً للمدير والمحاسب */
 export async function reportTowers(db: D1Database, down: string[]): Promise<{ sent: number }> {
   const names = [...new Set(down.map(n => String(n).trim().slice(0, 60)).filter(Boolean))].slice(0, 40);
   const prev = await readTowerAlert(db);
   await db.prepare(`INSERT INTO meta (key, value) VALUES ('tower_alert', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
     .bind(JSON.stringify({ down: names, at: Date.now() })).run();
+  const log = updateOutages(await readOutageLog(db), names, Date.now());
+  await db.prepare(`INSERT INTO meta (key, value) VALUES ('tower_outages', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+    .bind(JSON.stringify(log)).run();
   const fresh = names.filter(n => !(prev?.down || []).includes(n));
   if (!fresh.length) return { sent: 0 };
   const { results } = await db.prepare(`SELECT endpoint_hash, endpoint FROM push_subs WHERE role IN ('admin', 'accountant') LIMIT ${MAX_PER_RUN}`).all<SubRow>();

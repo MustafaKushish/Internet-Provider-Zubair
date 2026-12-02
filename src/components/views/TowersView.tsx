@@ -5,6 +5,8 @@ import { getTowerState, subscribeTowers } from '../../utils/towerMonitor';
 import { expensesByTower } from '../../utils/expenses';
 import { todayStr } from '../../utils/dates';
 import { formatCurrency } from '../../utils/storage';
+import { LOAD_WARN_PCT, towerHealth } from '../../utils/dashboardStats';
+import { useTowerUptime } from '../../hooks/useTowerUptime';
 import { computeTowerStats, NO_TOWER_LABEL, sortTowerStats, TowerSortKey, TowerStats } from '../../utils/towers';
 import {
   TowerControl, Plus, Edit, Trash2, Users, TrendingUp, Wallet, AlertTriangle, MapPin, Network,
@@ -55,6 +57,9 @@ export const TowersView: React.FC<TowersViewProps> = ({
   expenses = [],
 }) => {
   const [sortKey, setSortKey] = useState<TowerSortKey>('subscribers');
+  // التوفر (من سجل الخادم) والحمل (من سعة البرج)
+  const outageLog = useTowerUptime(canEdit);
+  const health = useMemo(() => new Map(towerHealth(subscribers, towers, outageLog, Date.now()).map(h => [h.name, h])), [subscribers, towers, outageLog]);
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState<MoveDialogState | null>(null);
   const [moveTarget, setMoveTarget] = useState('');
@@ -248,6 +253,11 @@ export const TowersView: React.FC<TowersViewProps> = ({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className={`font-bold text-sm ${isNone ? 'text-amber-300' : 'text-white'}`}>{s.name}</span>
                         {s.tower?.monitorHost && <TowerStatusChip id={s.tower.id} />}
+                        {s.tower && health.get(s.tower.name)?.uptime != null && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300" title="نسبة عمل البرج خلال آخر 30 يوماً حسب المراقبة">
+                            التوفر {health.get(s.tower.name)!.uptime}%{health.get(s.tower.name)!.outages ? ` • ${health.get(s.tower.name)!.outages} انقطاع` : ''}
+                          </span>
+                        )}
                         {!s.registered && !isNone && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-800">غير مسجل</span>
                         )}
@@ -268,6 +278,16 @@ export const TowersView: React.FC<TowersViewProps> = ({
                     <td className="py-3 px-3">
                       <div className="font-bold text-white flex items-center gap-1"><Users className="w-3.5 h-3.5 text-cyan-400" />{s.subscribers} <span className="text-slate-500 font-normal">({share}%)</span></div>
                       <div className="text-[10px] mt-0.5"><span className="text-emerald-400">{s.active} نشط</span> • <span className="text-rose-400">{s.expired} منتهي</span></div>
+                      {s.tower && health.get(s.tower.name)?.load != null && (() => {
+                        const h = health.get(s.tower!.name)!;
+                        const warn = h.load! >= LOAD_WARN_PCT;
+                        return (
+                          <div className="mt-1.5" title={`${h.subscribers} من ${h.capacity} مشترك`}>
+                            <div className="w-24 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div className={`h-full rounded-full ${warn ? 'bg-amber-500' : 'bg-cyan-500'}`} style={{ width: `${Math.min(100, h.load!)}%` }} /></div>
+                            <div className={`text-[10px] mt-0.5 ${warn ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>الحمل {h.load}%{warn ? ' — يحتاج توسعة' : ''}</div>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-3 px-3 font-mono">{money(s.monthlyRevenue)}</td>
                     <td className="py-3 px-3 font-mono font-bold text-emerald-400">

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Lead, Subscriber } from '../../types/isp';
-import { debtAging, marketingStats, recentlyLapsed } from '../dashboardStats';
+import type { Expense, Lead, PaymentRecord, Subscriber } from '../../types/isp';
+import { costBreakdown, customerValue, debtAging, marketingExpenses, marketingStats, recentlyLapsed, towerHealth } from '../dashboardStats';
+import { EMPTY_LAYOUT, moveCard, orderedIds, toggleHidden } from '../dashboardLayout';
 
 const T = '2026-12-15';
 const sub = (over: Partial<Subscriber> = {}): Subscriber => ({
@@ -63,5 +64,68 @@ describe('marketingStats', () => {
   it('has no cost per new subscriber without ad spend or new subscribers', () => {
     expect(marketingStats([], [], '2026-12', 100000).costPerNew).toBeNull();
     expect(marketingStats([sub({ createdAt: '2026-12-02' })], [], '2026-12').costPerNew).toBeNull();
+  });
+});
+
+describe('customerValue', () => {
+  const mv = (lostCount: number) => ({ month: 'x', newCount: 0, renewedCount: 0, returnedCount: 0, lostCount, pendingCount: 0, net: 0, retention: null });
+  it('derives lifetime from the average monthly loss of the last 3 full months', () => {
+    const subs = Array.from({ length: 20 }, (_, i) => sub({ id: 's' + i }));
+    // last element = current month (ignored); 2+2+2 lost of 20 = 10%/month → 10 months
+    const r = customerValue(subs, [mv(9), mv(2), mv(2), mv(2), mv(7)]);
+    expect(r).toEqual({ arpu: 30000, profitPerMonth: 10000, churnPct: 10, lifetimeMonths: 10, lifetimeValue: 100000, maxCostPerNew: 33333 });
+  });
+  it('caps lifetime at 60 months without losses and has no value without history', () => {
+    expect(customerValue([sub()], [mv(0), mv(0)]).lifetimeMonths).toBe(60);
+    expect(customerValue([sub()], [mv(0)]).lifetimeMonths).toBeNull();
+  });
+});
+
+describe('costBreakdown', () => {
+  it('lists wholesale cost and expense categories of the month, largest first', () => {
+    const subs = [sub()];
+    const pays = [
+      { id: 'p1', subscriberId: 's1', subscriberName: 'x', amount: 30000, date: '2026-12-03', paymentType: 'renewal', paymentMethod: 'cash' },
+      { id: 'p2', subscriberId: 's1', subscriberName: 'x', amount: 30000, date: '2026-11-03', paymentType: 'renewal', paymentMethod: 'cash' },
+    ] as PaymentRecord[];
+    const exps = [
+      { id: 'e1', date: '2026-12-05', amount: 50000, category: 'generator', createdAt: '' },
+      { id: 'e2', date: '2026-12-06', amount: 5000, category: 'marketing', createdAt: '' },
+      { id: 'e3', date: '2026-11-06', amount: 9000, category: 'marketing', createdAt: '' },
+    ] as Expense[];
+    const r = costBreakdown(exps, pays, subs, '2026-12');
+    expect(r.rows.map(x => [x.key, x.amount])).toEqual([['generator', 50000], ['wholesale', 20000], ['marketing', 5000]]);
+    expect(r.total).toBe(75000);
+    expect(marketingExpenses(exps, '2026-12')).toBe(5000);
+  });
+});
+
+describe('towerHealth', () => {
+  it('computes load from capacity and uptime only for monitored towers', () => {
+    const now = Date.parse('2026-12-15T12:00:00Z');
+    const towers = [
+      { id: 't1', name: 'برج 1', capacity: 4, monitorHost: '192.168.1.2' },
+      { id: 't2', name: 'برج 2' },
+    ];
+    const subs = [sub({ id: 'a' }), sub({ id: 'b' }), sub({ id: 'c', towerName: ' برج 1 ' }), sub({ id: 'd', towerName: 'برج 2' }), sub({ id: 'e', archived: true })];
+    const log = { since: now - 30 * 86_400_000, items: [{ name: 'برج 1', from: now - 3_600_000 * 72, to: now - 3_600_000 * 72 + 7.2 * 3_600_000 }] };
+    const [t1, t2] = towerHealth(subs, towers, log, now);
+    expect(t1).toMatchObject({ subscribers: 3, load: 75, uptime: 99, outages: 1, monitored: true });
+    expect(t2).toMatchObject({ subscribers: 1, load: null, uptime: null, outages: 0, monitored: false });
+  });
+});
+
+describe('dashboard layout', () => {
+  const ids = ['a', 'b', 'c'];
+  it('keeps the saved order, drops unknown ids and appends new cards', () => {
+    expect(orderedIds(ids, { order: ['c', 'x', 'a'], hidden: [] })).toEqual(['c', 'a', 'b']);
+  });
+  it('moves cards and toggles visibility', () => {
+    let l = moveCard(EMPTY_LAYOUT, ids, 'c', -1);
+    expect(l.order).toEqual(['a', 'c', 'b']);
+    expect(moveCard(l, ids, 'a', -1).order).toEqual(['a', 'c', 'b']); // already first
+    l = toggleHidden(l, 'b');
+    expect(l.hidden).toEqual(['b']);
+    expect(toggleHidden(l, 'b').hidden).toEqual([]);
   });
 });

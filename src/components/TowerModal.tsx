@@ -32,6 +32,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
   const [location, setLocation] = useState('');
   const [ipRange, setIpRange] = useState('');
   const [monitorHost, setMonitorHost] = useState('');
+  const [capacity, setCapacity] = useState('');
   const [loc, setLoc] = useState<LatLng | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +43,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       setLocation(towerToEdit.location || '');
       setIpRange(towerToEdit.ipRange || '');
       setMonitorHost(towerToEdit.monitorHost || '');
+      setCapacity(towerToEdit.capacity ? String(towerToEdit.capacity) : '');
       setLoc(hasLocation(towerToEdit) ? { lat: towerToEdit.lat, lng: towerToEdit.lng } : null);
       setNotes(towerToEdit.notes || '');
     } else {
@@ -49,6 +51,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       setLocation('الزبير - البصرة');
       setIpRange('');
       setMonitorHost('');
+      setCapacity('');
       setLoc(null);
       setNotes('');
     }
@@ -73,6 +76,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       location: location.trim() || undefined,
       ipRange: ipRange.trim() || undefined,
       monitorHost: monitorHost.trim() || undefined,
+      capacity: Number(capacity) > 0 ? Math.round(Number(capacity)) : undefined,
       lat: loc?.lat,
       lng: loc?.lng,
       notes: notes.trim() || undefined,
@@ -181,6 +185,14 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
           </div>
 
           <LocationField value={loc} onChange={setLoc} label="موقع البرج على الخريطة" />
+
+          {/* سعة البرج */}
+          <div>
+            <label htmlFor="tower-capacity" className="block text-slate-300 font-semibold mb-1">سعة البرج (أقصى عدد مشتركين)</label>
+            <input id="tower-capacity" type="number" inputMode="numeric" min={0} value={capacity} onChange={(e) => setCapacity(e.target.value)}
+              placeholder="مثال: 60" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500" />
+            <p className="text-[11px] text-slate-400 mt-1">اختياري. تُعرض نسبة الحمل في صفحة الأبراج واللوحة، وتنبيه عند تجاوز 85%.{towerToEdit ? ` الآن: ${linkedSubscribersCount} مشترك.` : ''}</p>
+          </div>
 
           {/* مراقبة البرج */}
           <div>

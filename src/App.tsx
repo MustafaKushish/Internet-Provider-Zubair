@@ -1292,15 +1292,6 @@ export default function App() {
             onSetAdSpend={currentUser.role === 'admin' ? (month, amount) => { setSettings(prev => { const next = { ...(prev.adSpend || {}) }; if (amount) next[month] = amount; else delete next[month]; return { ...prev, adSpend: next }; }); notify(amount ? `كلفة الإعلانات هذا الشهر: ${formatCurrency(amount, settings.currency)}` : 'حُذفت كلفة الإعلانات لهذا الشهر.', 'success'); } : undefined}
             onOpenTowers={() => setActiveTab('towers')}
             onOpenDebt={(sub) => setDebtSubscriberId(sub.id)}
-            onRenew={(sub) => {
-              setSubscriberToRenew(sub);
-              setIsRenewModalOpen(true);
-            }}
-            onSendWhatsApp={(sub, defaultTab) => {
-              setSubscriberForWhatsApp(sub);
-              setWhatsAppDefaultTab(defaultTab || 'expiry');
-              setIsWhatsAppModalOpen(true);
-            }}
           />
           <DataHealthPanel
             subscribers={subscribers}

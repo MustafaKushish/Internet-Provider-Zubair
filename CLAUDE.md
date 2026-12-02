@@ -121,7 +121,11 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Dashboard (`DashboardInsights`): KPI tiles with period toggle (month-to-date / last full month, each vs. the month before), growth card
   (`subscriberMovement` 6 months + `recentlyLapsed`, button opens the «lost» WhatsApp campaign via `MarketingView initialSegment`), debt aging
   and marketing result from pure `utils/dashboardStats.ts` (`debtAging`: payments clear carried debt first; `marketingStats`: new subs by
-  offer/switch/referral, lead funnel, cost per new sub from `settings.adSpend[YYYY-MM]`, admin edits).
+  offer/switch/referral, lead funnel, cost per new sub from `settings.adSpend[YYYY-MM]` (admin edits; fallback = «marketing» expenses);
+  `customerValue` (ARPU, churn → lifetime, value, max cost per new sub), `costBreakdown` (wholesale + expense categories), `towerHealth`
+  (load = subs ÷ `TowerPoint.capacity`, warn ≥85%; uptime from server outage log). Cards are hideable/reorderable per user+device
+  (`utils/dashboardLayout.ts`, `Card cid` + `LayoutCtx`, CSS `order`). Tower outage log: `shared/towerUptime.ts`, meta `tower_outages`
+  updated in `reportTowers`, `GET /api/towers/uptime` (office), `hooks/useTowerUptime`; the monitor reports once at start.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 
