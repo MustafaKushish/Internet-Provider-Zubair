@@ -1,11 +1,8 @@
 import { todayStr } from './dates';
 
-const LAST_BACKUP_KEY = 'sas_plus_last_backup_at_v1';
 const SNOOZE_KEY = 'sas_plus_backup_snooze_until_v1';
-/** تذكير المدير بأخذ نسخة احتياطية إذا مرّ أسبوع على آخر نسخة */
-export const BACKUP_REMINDER_DAYS = 7;
 
-/** تنزيل نسخة احتياطية كاملة (JSON) وتسجيل وقتها */
+/** تنزيل نسخة احتياطية كاملة (JSON) على هذا الجهاز */
 export function downloadFullBackup(data: Record<string, unknown>): void {
   const backup = { version: '1.2', exportedAt: new Date().toISOString(), ...data };
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
@@ -15,25 +12,35 @@ export function downloadFullBackup(data: Record<string, unknown>): void {
   a.download = `منظومة_إنترنت_نسخة_احتياطية_${todayStr()}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch { /* التخزين غير متاح */ }
 }
 
-/** عدد الأيام منذ آخر نسخة على هذا الجهاز (null = لم تُؤخذ نسخة بعد) */
-export function daysSinceBackup(): number | null {
-  try {
-    const v = Number(localStorage.getItem(LAST_BACKUP_KEY));
-    return v ? Math.floor((Date.now() - v) / 86_400_000) : null;
-  } catch {
-    return null;
-  }
+/**
+ * هل يظهر تذكير النسخ الاحتياطي؟ (دالة صرفة، مختبرة)
+ * الخادم يأخذ نسخة كل ليلة، فالمرجع هو آخر نسخة على الخادم لا التنزيل على هذا الجهاز:
+ * - serverLastAt = undefined: لا نعرف (بلا اتصال أو فشل الطلب) → لا تذكير، لا نزعج بلا سبب.
+ * - serverLastAt = null: لا توجد أي نسخة على الخادم → تذكير.
+ * - أقدم من SERVER_STALE_HOURS: النسخ الليلية متوقفة → تذكير.
+ * التأجيل («لاحقاً») يوقفه حتى موعده.
+ */
+export const SERVER_STALE_HOURS = 50;
+
+export function backupReminder(serverLastAt: number | null | undefined, now: number, snoozedUntil = 0): { due: boolean; days: number | null } {
+  if (serverLastAt === undefined || snoozedUntil > now) return { due: false, days: null };
+  if (serverLastAt === null) return { due: true, days: null };
+  const hours = (now - serverLastAt) / 3_600_000;
+  return { due: hours >= SERVER_STALE_HOURS, days: Math.floor(hours / 24) };
 }
 
-export function backupReminderDue(): boolean {
-  try {
-    if (Number(localStorage.getItem(SNOOZE_KEY)) > Date.now()) return false;
-  } catch { /* ignore */ }
-  const d = daysSinceBackup();
-  return d === null || d >= BACKUP_REMINDER_DAYS;
+export function backupSnoozedUntil(): number {
+  try { return Number(localStorage.getItem(SNOOZE_KEY)) || 0; } catch { return 0; }
+}
+
+/** «قبل يومين» / «قبل 5 أيام» / «قبل 12 يوماً» */
+export function daysAgoAr(d: number): string {
+  if (d <= 0) return 'اليوم';
+  if (d === 1) return 'أمس';
+  if (d === 2) return 'قبل يومين';
+  return `قبل ${d} ${d <= 10 ? 'أيام' : 'يوماً'}`;
 }
 
 export function snoozeBackupReminder(days = 3): void {
