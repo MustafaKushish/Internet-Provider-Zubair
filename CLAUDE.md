@@ -92,6 +92,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Server backups: `worker/backup.ts` (tables `backups` + `backup_chunks`, gzip via CompressionStream, 800 KB chunks, keep 14).
   Daily cron runs `createBackup('auto')` before the push digest; `/api/backups` (admin: list, POST = now, `/:id` = JSON in the
   manual-backup format, so the normal restore button works; no staff password hashes). UI `ServerBackupsCard` in Settings.
+  Admin banner in App only when the newest server backup is older than 50 h or none exists (pure `backupReminder` in `utils/backup.ts`,
+  reads `/api/backups`; unknown/offline = no banner; «خذ نسخة الآن» = POST). Local downloads don't count (they were per device).
 - Customer portal (no login): `/k/<id>/<sig>` → `components/CustomerPortal.tsx` (route in `main.tsx`), data from public
   `/api/public/account/:id/:sig` (`worker/portal.ts`: HMAC-SHA256 with `meta.portal_secret`, 80-bit sig; returns name, plan, expiry,
   debt via `remainingDebtOf`, Qi info; **never phone/username/password**). Office fetches `/api/portal/sigs` into `utils/portal.ts`

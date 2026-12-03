@@ -94,7 +94,7 @@ import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { QuickSearch } from './components/QuickSearch';
 import { SubscriberProfile } from './components/SubscriberProfile';
 import { DataHealthPanel } from './components/DataHealthPanel';
-import { backupReminderDue, daysSinceBackup, downloadFullBackup, snoozeBackupReminder } from './utils/backup';
+import { backupReminder, backupSnoozedUntil, daysAgoAr, snoozeBackupReminder } from './utils/backup';
 import { authApi, usersApi, getToken, setToken, setRemembered, isRemembered, ApiError, PREVIEW_MODE, apiRequest } from './sync/api';
 import { setPortalSigs } from './utils/portal';
 import { refreshPush } from './utils/push';
@@ -211,7 +211,10 @@ export default function App() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isQuickSearchOpen, setIsQuickSearchOpen] = useState(false);
   const [profileSubscriberId, setProfileSubscriberId] = useState<string | null>(null);
-  const [backupDue, setBackupDue] = useState(backupReminderDue);
+  // تذكير النسخ الاحتياطي حسب آخر نسخة على الخادم (undefined = لم نعرف بعد)
+  const [serverBackupAt, setServerBackupAt] = useState<number | null | undefined>(undefined);
+  const [backupSnooze, setBackupSnooze] = useState(backupSnoozedUntil);
+  const [backupBusy, setBackupBusy] = useState(false);
 
   const [isProviderModalOpen, setIsProviderModalOpen] = useState(false);
   const [providerToEdit, setProviderToEdit] = useState<UpstreamProvider | null>(null);
@@ -390,6 +393,20 @@ export default function App() {
     }, 1500);
     return () => clearTimeout(t);
   }, [isLocked, currentUser.id, subscribers.length]);
+
+  // آخر نسخة على الخادم (للمدير): تُقرأ عند الدخول وعند عودة الاتصال
+  useEffect(() => {
+    if (currentUser.role !== 'admin' || PREVIEW_MODE || isLocked) return;
+    let alive = true;
+    const check = () => apiRequest<{ backups: Array<{ at: number }> }>('/api/backups')
+      .then(r => { if (alive) setServerBackupAt(r.backups?.length ? Math.max(...r.backups.map(b => b.at)) : null); })
+      .catch(() => undefined);
+    void check();
+    window.addEventListener('online', check);
+    return () => { alive = false; window.removeEventListener('online', check); };
+  }, [currentUser.role, currentUser.id, isLocked]);
+  const backupState = backupReminder(serverBackupAt, Date.now(), backupSnooze);
+
 
   // Automatically check and trigger browser notifications for subscribers about to expire if permission granted
   useEffect(() => {
@@ -1136,26 +1153,32 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
-        {/* تذكير أسبوعي للمدير بأخذ نسخة احتياطية (إضافة إلى نسخ الخادم التلقائية) */}
-        {currentUser.role === 'admin' && backupDue && subscribers.length > 0 && !PREVIEW_MODE && (
+        {/* تذكير المدير فقط إذا توقفت نسخ الخادم الليلية (أو لا توجد نسخة) */}
+        {currentUser.role === 'admin' && backupState.due && subscribers.length > 0 && !PREVIEW_MODE && (
           <div className="animate-rise mb-4 bg-amber-950/50 border border-amber-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
             <span className="text-amber-200">
-              {daysSinceBackup() === null ? 'لم تُحفظ نسخة احتياطية على هذا الجهاز بعد.' : `آخر نسخة احتياطية قبل ${daysSinceBackup()} يوماً.`}
-              {' '}البيانات محفوظة على الخادم، ونسخة أسبوعية على جهازك تزيد الأمان.
+              {backupState.days === null ? 'لا توجد نسخة احتياطية على الخادم بعد.' : `آخر نسخة احتياطية على الخادم ${daysAgoAr(backupState.days)}، والنسخ الليلية التلقائية لم تعمل.`}
+              {' '}خذ نسخة الآن حتى تبقى بياناتك آمنة.
             </span>
             <span className="flex gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  downloadFullBackup({ settings, subscribers, payments, tickets, providers, staffUsers, towers: towerPoints, expenses, devices, leads });
-                  setBackupDue(false);
-                  notify('تم تنزيل النسخة الاحتياطية.', 'success');
+                disabled={backupBusy}
+                onClick={async () => {
+                  setBackupBusy(true);
+                  try {
+                    const r = await apiRequest<{ backup: { at: number } }>('/api/backups', { method: 'POST', body: {} });
+                    setServerBackupAt(r.backup?.at || Date.now());
+                    notify('تم حفظ نسخة احتياطية على الخادم.', 'success');
+                  } catch (e) {
+                    notify((e as Error).message || 'تعذر حفظ النسخة. تحقق من الاتصال.', 'error');
+                  } finally { setBackupBusy(false); }
                 }}
-                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white font-bold cursor-pointer"
               >
-                تنزيل نسخة الآن
+                {backupBusy ? 'جارٍ الحفظ…' : 'خذ نسخة الآن'}
               </button>
-              <button type="button" onClick={() => { snoozeBackupReminder(); setBackupDue(false); }} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">
+              <button type="button" onClick={() => { snoozeBackupReminder(); setBackupSnooze(backupSnoozedUntil()); }} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">
                 لاحقاً
               </button>
             </span>
