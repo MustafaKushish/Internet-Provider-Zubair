@@ -279,8 +279,8 @@ export const ThermalReceipt: React.FC<{ data: ReceiptData; settings: SystemSetti
     <div className="thermal-center thermal-foot">
       {settings.whatsappFooter && <div>{settings.whatsappFooter}</div>}
       <div className="thermal-strong">شكراً لثقتكم بنا</div>
-      <div>احتفظ بهذا الوصل لحين انتهاء الاشتراك</div>
     </div>
+    <div className="thermal-keep">هذا الوصل هو الإثبات الوحيد لدفعك،<br />يُرجى الاحتفاظ به.</div>
     <div className="thermal-credit">{CREDIT_LABEL} <span dir="ltr">{DEVELOPER.name} · {DEVELOPER.host}</span></div>
     <div className="thermal-cut" aria-hidden="true">✂ - - - - - - - - - - - - - -</div>
   </div>
