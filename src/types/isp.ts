@@ -39,6 +39,7 @@ export interface Subscriber {
   referredBy?: string;     // معرّف المشترك الذي دعاه (دعوة الأصدقاء)
   referralRewarded?: boolean; // هل حصل الداعي على مكافأته عن هذا المشترك
   noMarketing?: boolean;   // لا يرغب برسائل العروض
+  installFeedback?: Feedback; // تقييم المشترك للتركيب (1–5 نجوم بالواتساب)
   switchedFrom?: string;   // انتقل إلينا من شبكة أخرى (اسمها إن عُرف، أو «شبكة أخرى»)
   promiseDate?: string;    // وعد المشترك بالتسديد في هذا التاريخ (صفحة الديون)
   promiseSetAt?: string;   // تاريخ تسجيل الوعد: أي دفعة بعده تعني أنه وفى
@@ -120,6 +121,15 @@ export interface SupportTicket {
   resolvedAt?: string;
   resolutionNotes?: string;
   reportedBy?: 'user' | 'support_staff';
+  feedback?: Feedback;     // تقييم المشترك بعد حل العطل
+}
+
+/** تقييم المشترك: طُلب بالواتساب (sentAt) وسجّل الموظف رده (stars 1–5) */
+export interface Feedback {
+  sentAt?: string;   // YYYY-MM-DD
+  stars?: number;    // 1..5
+  at?: string;       // تاريخ تسجيل الرد
+  by?: string;
 }
 
 export interface ProviderPlan {
@@ -147,6 +157,30 @@ export interface TowerPoint {
   lng?: number;
   capacity?: number;    // أقصى عدد مشتركين يتحمله البرج (لنسبة الحمل)
   monitorHost?: string; // عنوان IP محلي لجهاز البرج: تطبيق ويندوز في المحل يفحصه ويبلّغ عند التوقف
+  maintenance?: MaintenanceTask[]; // خطة صيانة دورية (مولد، بطارية، سكتر…)
+}
+
+export type MaintenanceKind = 'generator' | 'battery' | 'sector' | 'cleaning' | 'other';
+/** مهمة صيانة دورية: تتكرر كل everyDays يوماً بعد آخر تنفيذ */
+export interface MaintenanceTask {
+  id: string;
+  kind: MaintenanceKind;
+  label?: string;
+  everyDays: number;
+  lastDone?: string;  // YYYY-MM-DD
+  lastBy?: string;
+}
+
+/** استلام الصندوق مساءً: ما يجب أن يسلّمه الموظف نقداً (من الوصولات) مقابل ما سُلّم فعلاً */
+export interface CashClose {
+  id: string;
+  date: string;        // YYYY-MM-DD
+  staffName: string;   // من قبض المبالغ
+  expected: number;    // النقد المطلوب حسب الوصولات (بعد المصاريف)
+  counted: number;     // ما استُلم فعلاً
+  note?: string;
+  closedBy: string;
+  createdAt: string;
 }
 
 /** جهاز (راوتر، أنتين…): في المخزن أو عند مشترك (إعارة أو بيع) */
@@ -221,7 +255,7 @@ export interface SystemSettings {
   marketingDailyLimit?: number;  // حد رسائل العروض يومياً (حماية رقم الواتساب)
   qiPay?: QiPaySettings;
   /** نصوص رسائل المشتركين المعدّلة (الباقي من النص الأصلي في utils/messageTemplates.ts) */
-  messageTemplates?: Partial<Record<'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay', string>>;         // استلام التحويلات على بطاقة كي كارد (رقم + QR فقط، أبداً لا CVV ولا تاريخ انتهاء)
+  messageTemplates?: Partial<Record<'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay' | 'feedback', string>>;         // استلام التحويلات على بطاقة كي كارد (رقم + QR فقط، أبداً لا CVV ولا تاريخ انتهاء)
 }
 
 /** بيانات استلام التحويل: ما يحتاجه المرسل فقط */

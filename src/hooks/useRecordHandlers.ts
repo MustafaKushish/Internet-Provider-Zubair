@@ -3,6 +3,7 @@ import type { Device, Lead, StaffUser, Subscriber, SupportTicket } from '../type
 import { nextTicketNumber } from '../utils/storage';
 import { todayStr, uid } from '../utils/dates';
 import { appConfirm, notify } from '../components/ui/Dialogs';
+import { markSent, rate } from '../utils/feedback';
 
 type Setter<T> = React.Dispatch<React.SetStateAction<T>>;
 
@@ -78,6 +79,14 @@ export function useRecordHandlers({ currentUser, beginUndo, setTickets, setDevic
     }));
   };
 
+  const handleTicketFeedback = (ticketId: string, action: { sent: true } | { stars: number }) => {
+    beginUndo('stars' in action ? 'تسجيل تقييم بلاغ' : 'طلب تقييم بلاغ');
+    setTickets(prev => prev.map(t => t.id !== ticketId ? t : {
+      ...t, feedback: 'stars' in action ? rate(t.feedback, action.stars, todayStr(), currentUser.name) : markSent(t.feedback, todayStr()),
+    }));
+    if ('stars' in action) notify(action.stars <= 2 ? 'تم تسجيل التقييم. تقييم منخفض: تواصل مع المشترك.' : 'تم تسجيل تقييم المشترك.', action.stars <= 2 ? 'info' : 'success');
+  };
+
   const handleDeleteTicket = async (ticketId: string) => {
     if (await appConfirm('هل أنت متأكد من حذف هذه التذكرة؟')) {
       beginUndo('حذف بلاغ');
@@ -112,7 +121,7 @@ export function useRecordHandlers({ currentUser, beginUndo, setTickets, setDevic
 
 
   return {
-    handleSaveTicket, handleQuickResolveTicket, handleQuickCloseTicket, handleDeleteTicket,
+    handleSaveTicket, handleQuickResolveTicket, handleQuickCloseTicket, handleDeleteTicket, handleTicketFeedback,
     handleSaveDevices, handleDeleteDevice, handleSaveLead, handleDeleteLead, handleConvertLead,
   };
 }

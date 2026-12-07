@@ -80,6 +80,7 @@ const TowerModalInner: React.FC<TowerModalProps> = ({
       lat: loc?.lat,
       lng: loc?.lng,
       notes: notes.trim() || undefined,
+      maintenance: towerToEdit?.maintenance,
     };
 
     onSave(updatedTower, towerToEdit ? towerToEdit.name : undefined);

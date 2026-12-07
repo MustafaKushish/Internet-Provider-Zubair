@@ -128,6 +128,21 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   (load = subs ÷ `TowerPoint.capacity`, warn ≥85%; uptime from server outage log). Cards are hideable/reorderable per user+device
   (`utils/dashboardLayout.ts`, `Card cid` + `LayoutCtx`, CSS `order`). Tower outage log: `shared/towerUptime.ts`, meta `tower_outages`
   updated in `reportTowers`, `GET /api/towers/uptime` (office), `hooks/useTowerUptime`; the monitor reports once at start.
+- Server errors: the worker catch-all logs to meta `error_log` (`shared/serverErrors.ts`: `safePath` strips ids/sigs, max 30, 6-char `ref`);
+  transient D1/network errors return 503 (client treats as retry), others 500 «خطأ داخلي في الخادم (رمز …)». Admin `GET/DELETE /api/errors`,
+  UI `ServerErrorsCard` in Settings. `syncEngine` splits a failing push chunk into single changes and skips a change that still fails
+  (`stuck`, retried next sync) so one bad record never blocks the rest. Pull skips records with corrupt JSON.
+- Customer feedback: template `feedback` (variable `{سبب_التقييم}`), pure `utils/feedback.ts` (`feedbackMessage`, `feedbackStats`,
+  `showInstallFeedback` = new non-imported subscriber ≤30 days). `Feedback {sentAt, stars 1–5, at, by}` on `SupportTicket.feedback`
+  (resolved/closed cards, `handleTicketFeedback`) and `Subscriber.installFeedback` (profile). `FeedbackPanel` = WhatsApp ask + stars.
+  Dashboard card `satisfaction` (3 months, unhappy ≤2★ listed).
+- Tower maintenance: `TowerPoint.maintenance: MaintenanceTask[]` (kind, everyDays, lastDone, lastBy); pure `utils/maintenance.ts`
+  (`nextDue`, `dueTasks` soon = 3 days, `markDone`). `TowerMaintenanceModal` from TowersView («الصيانة», due banner); office edits
+  (towers rule). Bell group `maintenance` (due today/overdue). `TowerModal` keeps `maintenance` on save.
+- Evening cash close: collection `cashCloses` (`CashClose`: date, staffName, expected = cash hand-over from receipts − expenses,
+  counted, note, closedBy; id = `closeId(date, staff)` so a recount replaces it). Office creates/updates, admin deletes, hidden from
+  technicians; in sync, undo, server backups and restore. Pure `utils/cashClose.ts` (`diffKind` ±250 tolerance, `closeSummary`,
+  `monthlyShortages`, `openHandovers`). UI `HandoverStrip` per staff in CashView «تسليم الصندوق». Bell group `cash` after 20:00.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

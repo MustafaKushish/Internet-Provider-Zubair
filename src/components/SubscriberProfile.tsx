@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Device, PaymentRecord, StaffUser, Subscriber, SupportTicket, SystemSettings } from '../types/isp';
 import { DEVICE_KIND_LABEL, devicesOf } from '../utils/devices';
-import { formatCurrency, getDaysRemaining, getRemainingDebt } from '../utils/storage';
+import { formatCurrency, generateWhatsAppLink, getDaysRemaining, getRemainingDebt } from '../utils/storage';
+import { feedbackMessage, showInstallFeedback } from '../utils/feedback';
+import { FeedbackPanel } from './FeedbackPanel';
 import { debtInMonths, formatMonthsAr, monthsLate } from '../utils/debt';
 import { planProgress } from '../utils/installments';
 import { PAYMENT_METHOD_LABELS } from '../utils/expenses';
@@ -35,6 +37,8 @@ interface SubscriberProfileProps {
   simple?: boolean;
   /** تبديل «لا يرغب بالعروض» */
   onToggleMarketing?: (sub: Subscriber) => void;
+  /** تقييم التركيب: طلب أُرسل أو رد سُجّل */
+  onInstallFeedback?: (sub: Subscriber, action: { sent: true } | { stars: number }) => void;
   /** الأجهزة عند هذا المشترك */
   devices?: Device[];
 }
@@ -49,7 +53,7 @@ export const SubscriberProfile: React.FC<SubscriberProfileProps> = props =>
   props.subscriber ? <ProfileInner {...props} sub={props.subscriber} /> : null;
 
 const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
-  sub, payments, tickets, settings, currentUser, onClose, devices, onRenew, onWhatsApp, onDebt, onEdit, onTicket, onPrintReceipt, onArchive, simple, onToggleMarketing,
+  sub, payments, tickets, settings, currentUser, onClose, devices, onRenew, onWhatsApp, onDebt, onEdit, onTicket, onPrintReceipt, onArchive, simple, onToggleMarketing, onInstallFeedback,
 }) => {
   useEscapeKey(onClose);
   const [showPass, setShowPass] = useState(false);
@@ -182,6 +186,12 @@ const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
               </button>
             )}
           </div>
+
+          {onInstallFeedback && showInstallFeedback(sub, todayStr()) && (
+            <FeedbackPanel title="رضا المشترك عن التركيب" feedback={sub.installFeedback}
+              onSend={() => { window.open(generateWhatsAppLink(sub.phone, feedbackMessage(sub, settings, 'install')), '_blank'); onInstallFeedback(sub, { sent: true }); }}
+              onRate={(stars) => onInstallFeedback(sub, { stars })} />
+          )}
 
           {/* أرقام */}
           {office && (

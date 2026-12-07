@@ -18,6 +18,8 @@ interface Props {
 const ALERT_ICON: Record<AlertKind, React.ElementType> = {
   tower: RadioTower,
   lead: UserRoundPlus,
+  maintenance: Wrench,
+  cash: HandCoins,
   expired: AlertTriangle,
   expiring: CalendarClock,
   promise: HandCoins,

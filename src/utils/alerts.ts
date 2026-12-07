@@ -7,7 +7,7 @@ import { getDaysRemaining } from './storage';
  * تنبيهات «الآن» في نافذة الجرس: مجمّعة (سطر لكل نوع، لا سطر لكل مشترك) حتى تبقى النافذة مرتبة.
  * دالة صرفة (مختبرة). المفتاح يتغير مع اليوم والعدد، فيظهر التنبيه «جديداً» عند تغيّره فقط.
  */
-export type AlertKind = 'lead' | 'tower' | 'expired' | 'expiring' | 'promise' | 'ticket' | 'plan';
+export type AlertKind = 'lead' | 'tower' | 'maintenance' | 'cash' | 'expired' | 'expiring' | 'promise' | 'ticket' | 'plan';
 export type AlertTone = 'danger' | 'warning' | 'info';
 
 export interface AlertGroup {
@@ -29,7 +29,7 @@ const preview = (names: string[]) => names.slice(0, 3).join('، ') + (names.leng
 export function buildAlerts(
   subscribers: Subscriber[],
   tickets: SupportTicket[],
-  opts: { today: string; warningDays: number; showMoney: boolean; planItems?: PlanItem[]; downTowers?: string[]; dueLeads?: string[] },
+  opts: { today: string; warningDays: number; showMoney: boolean; planItems?: PlanItem[]; downTowers?: string[]; dueLeads?: string[]; dueMaintenance?: string[]; openCash?: string[] },
 ): AlertGroup[] {
   const expired: string[] = [];
   const expiring: string[] = [];
@@ -62,6 +62,12 @@ export function buildAlerts(
   const dueLeads = opts.dueLeads || [];
   if (dueLeads.length) out.push({ key: `lead:${opts.today}:${dueLeads.length}`, kind: 'lead', tone: 'info', count: dueLeads.length, tab: 'leads',
     title: dueLeads.length === 1 ? 'موعد تركيب اليوم' : `${nAr(dueLeads.length, 'مواعيد', 'موعداً')} تركيب اليوم`, detail: preview(dueLeads) });
+  const openCash = opts.showMoney ? opts.openCash || [] : [];
+  if (openCash.length) out.push({ key: `cash:${opts.today}:${openCash.length}`, kind: 'cash', tone: 'warning', count: openCash.length, tab: 'cash',
+    title: openCash.length === 1 ? 'صندوق اليوم لم يُستلم بعد' : `${nAr(openCash.length, 'موظفين', 'موظفاً')} لم يُستلم منهم صندوق اليوم`, detail: preview(openCash) });
+  const maint = opts.dueMaintenance || [];
+  if (maint.length) out.push({ key: `maintenance:${opts.today}:${maint.length}`, kind: 'maintenance', tone: 'warning', count: maint.length, tab: 'towers',
+    title: maint.length === 1 ? 'صيانة برج مستحقة' : `${nAr(maint.length, 'مهام', 'مهمة')} صيانة مستحقة`, detail: preview(maint) });
   if (plan) out.push({ key: k('plan', plan), kind: 'plan', tone: 'info', count: plan, tab: 'marketing',
     title: plan === 1 ? 'بند في خطة التسويق يبدأ قريباً' : `${nAr(plan, 'بنود', 'بنداً')} في خطة التسويق تبدأ قريباً` });
   return out;

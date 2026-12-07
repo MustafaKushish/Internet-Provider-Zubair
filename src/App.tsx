@@ -15,6 +15,7 @@ import {
   Expense,
   Device,
   Lead,
+  CashClose,
   InstallmentPlan,
   UserRole
 } from './types/isp';
@@ -45,6 +46,8 @@ import {
   saveDevices,
   loadLeads,
   saveLeads,
+  loadCashCloses,
+  saveCashCloses,
   getRemainingDebt,
   getDaysRemaining,
   refreshSubscriberStatus,
@@ -117,6 +120,9 @@ import { useTowerMonitor } from './hooks/useTowerMonitor';
 import { usePersist } from './hooks/usePersist';
 import { useRecordHandlers } from './hooks/useRecordHandlers';
 import { loanedDevicesOf } from './utils/devices';
+import { dueTasks, taskLabel } from './utils/maintenance';
+import { CASH_ALERT_HOUR, openHandovers } from './utils/cashClose';
+import { markSent as markFeedbackSent, rate as rateFeedback } from './utils/feedback';
 import { DebtModal } from './components/DebtModal';
 import { appConfirm, notify } from './components/ui/Dialogs';
 
@@ -137,6 +143,7 @@ export default function App() {
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses);
   const [devices, setDevices] = useState<Device[]>(loadDevices);
   const [leads, setLeads] = useState<Lead[]>(loadLeads);
+  const [cashCloses, setCashCloses] = useState<CashClose[]>(loadCashCloses);
   /** فتح التسويق مباشرة على حملة (من لوحة المؤشرات) */
   const [marketingSegment, setMarketingSegment] = useState<'lost' | undefined>(undefined);
 
@@ -344,6 +351,7 @@ export default function App() {
       expenses: { value: expenses, set: setExpenses },
       devices: { value: devices, set: setDevices },
       leads: { value: leads, set: setLeads },
+      cashCloses: { value: cashCloses, set: setCashCloses },
       settings: {
         value: settingsAsList,
         set: (updater: any) => setSettings(prev => {
@@ -370,6 +378,7 @@ export default function App() {
   usePersist(expenses, saveExpenses);
   usePersist(devices, saveDevices);
   usePersist(leads, saveLeads);
+  usePersist(cashCloses, saveCashCloses);
 
   // إعادة حساب الحالات عند تغيير أيام التنبيه، ومرة كل ساعة (لتحديث الحالات بعد منتصف الليل)
   useEffect(() => {
@@ -442,8 +451,8 @@ export default function App() {
   // التراجع عن العمليات: للمدير فقط (begin يُستدعى في أول كل عملية تغيّر البيانات)
   const { begin: beginUndo, undo: handleUndo, last: lastUndo, count: undoCount } = useUndo({
     enabled: currentUser.role === 'admin' && !isLocked,
-    state: { subscribers, payments, tickets, providers, towers: towerPoints, expenses, devices, leads },
-    setters: { subscribers: setSubscribers, payments: setPayments, tickets: setTickets, providers: setProviders, towers: setTowerPoints, expenses: setExpenses, devices: setDevices, leads: setLeads },
+    state: { subscribers, payments, tickets, providers, towers: towerPoints, expenses, devices, leads, cashCloses },
+    setters: { subscribers: setSubscribers, payments: setPayments, tickets: setTickets, providers: setProviders, towers: setTowerPoints, expenses: setExpenses, devices: setDevices, leads: setLeads, cashCloses: setCashCloses },
     by: currentUser.name,
   });
 
@@ -525,7 +534,7 @@ export default function App() {
 
   // البلاغات والأجهزة والمهتمون
   const {
-    handleSaveTicket, handleQuickResolveTicket, handleQuickCloseTicket, handleDeleteTicket,
+    handleSaveTicket, handleQuickResolveTicket, handleQuickCloseTicket, handleDeleteTicket, handleTicketFeedback,
     handleSaveDevices, handleDeleteDevice, handleSaveLead, handleDeleteLead, handleConvertLead,
   } = useRecordHandlers({
     currentUser, beginUndo, setTickets, setDevices, setLeads,
@@ -1007,6 +1016,7 @@ export default function App() {
     expenses?: Expense[];
     devices?: Device[];
     leads?: Lead[];
+    cashCloses?: CashClose[];
   }) => {
     if (currentUser.role !== 'admin') return;
     beginUndo('استعادة نسخة احتياطية');
@@ -1020,6 +1030,7 @@ export default function App() {
     if (Array.isArray(data.expenses)) setExpenses(data.expenses);
     if (Array.isArray(data.devices)) setDevices(data.devices);
     if (Array.isArray(data.leads)) setLeads(data.leads);
+    if (Array.isArray(data.cashCloses)) setCashCloses(data.cashCloses);
     // حسابات الموظفين تُدار على الخادم ولا تُستعاد من ملف النسخة الاحتياطية
   };
 
@@ -1045,7 +1056,9 @@ export default function App() {
     planItems: settings.marketingPlan,
     downTowers,
     dueLeads: leads.filter(l => l.status === 'scheduled' && l.appointment && l.appointment <= todayStr()).map(l => l.name),
-  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers, leads]);
+    dueMaintenance: dueTasks(towerPoints, todayStr(), 0).map(d => `${d.tower.name}: ${taskLabel(d.task)}`),
+    openCash: new Date().getHours() >= CASH_ALERT_HOUR ? openHandovers(payments, expenses, cashCloses, todayStr()) : [],
+  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers, leads, towerPoints, payments, expenses, cashCloses]);
   const openWhatsApp = (sub: Subscriber, tab?: 'debt' | 'expired' | 'expiry') => {
     setSubscriberForWhatsApp(sub);
     setWhatsAppDefaultTab(tab || (getRemainingDebt(sub) > 0 ? 'debt' : getDaysRemaining(sub.expiryDate) < 0 ? 'expired' : 'expiry'));
@@ -1148,6 +1161,13 @@ export default function App() {
           beginUndo(sub.noMarketing ? `السماح بالعروض لـ ${sub.name}` : `إيقاف العروض لـ ${sub.name}`);
           setSubscribers(prev => prev.map(s => s.id === sub.id ? { ...s, noMarketing: !s.noMarketing } : s));
           notify(sub.noMarketing ? `${sub.name} سيستقبل رسائل العروض.` : `${sub.name} لن تصله رسائل العروض.`, 'success');
+        }}
+        onInstallFeedback={(sub, action) => {
+          beginUndo('stars' in action ? `تقييم التركيب لـ ${sub.name}` : `طلب تقييم من ${sub.name}`);
+          setSubscribers(prev => prev.map(s => s.id !== sub.id ? s : {
+            ...s, installFeedback: 'stars' in action ? rateFeedback(s.installFeedback, action.stars, todayStr(), currentUser.name) : markFeedbackSent(s.installFeedback, todayStr()),
+          }));
+          if ('stars' in action) notify('تم تسجيل تقييم المشترك.', 'success');
         }}
       />
 
@@ -1402,6 +1422,8 @@ export default function App() {
             onDeleteTicket={handleDeleteTicket}
             onQuickResolve={handleQuickResolveTicket}
             onQuickClose={handleQuickCloseTicket}
+            settings={settings}
+            onFeedback={handleTicketFeedback}
           />
         )}
 
@@ -1446,6 +1468,13 @@ export default function App() {
               towers={towerPoints}
               settings={settings}
               currentUser={currentUser}
+              cashCloses={cashCloses}
+              onSaveCashClose={(close) => {
+                if (currentUser.role === 'technician') return;
+                beginUndo(`استلام صندوق ${close.staffName}`);
+                setCashCloses(prev => prev.some(c => c.id === close.id) ? prev.map(c => (c.id === close.id ? close : c)) : [close, ...prev]);
+                notify(`تم تسجيل استلام ${formatCurrency(close.counted, settings.currency)} من ${close.staffName}.`, 'success');
+              }}
               onSaveExpense={(exp) => {
                 if (currentUser.role === 'technician') return;
                 beginUndo('حفظ مصروف');
@@ -1482,6 +1511,12 @@ export default function App() {
               setIsTowerModalOpen(true);
             }}
             onDeleteTower={handleDeleteTower}
+            userName={currentUser.name}
+            onSaveMaintenance={(tower, label) => {
+              if (!canEditTowers) return;
+              beginUndo(label);
+              setTowerPoints(prev => prev.map(t => t.id === tower.id ? tower : t));
+            }}
             onRegisterTower={handleRegisterTower}
             onMoveSubscribers={handleMoveTowerSubscribers}
             onShowSubscribers={(name) => {

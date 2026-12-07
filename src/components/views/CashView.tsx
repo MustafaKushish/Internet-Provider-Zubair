@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Expense, ExpenseCategory, PaymentRecord, StaffUser, Subscriber, SystemSettings, TowerPoint } from '../../types/isp';
+import { CashClose, Expense, ExpenseCategory, PaymentRecord, StaffUser, Subscriber, SystemSettings, TowerPoint } from '../../types/isp';
 import { formatCurrency } from '../../utils/storage';
 import { addMonthsToDateStr, todayStr, uid } from '../../utils/dates';
 import { computeTowerStats, normTower } from '../../utils/towers';
@@ -8,6 +8,7 @@ import {
   netProfitInMonth, pendingRecurring, sameDayInMonth, sumAmounts,
 } from '../../utils/expenses';
 import { appConfirm, copyText, notify } from '../ui/Dialogs';
+import { closeId, closeState, closeSummary, DIFF_LABEL, diffKind, monthlyShortages, type CloseRowState } from '../../utils/cashClose';
 import { useEscapeKey } from '../ui/useEscapeKey';
 import {
   Wallet, Receipt, ChevronRight, ChevronLeft, Plus, Trash2, Edit, Copy, MessageSquare, Repeat, TrendingUp, TrendingDown, X, Check,
@@ -23,6 +24,8 @@ interface CashViewProps {
   onSaveExpense: (expense: Expense) => void;
   onSaveExpenses: (expenses: Expense[]) => void;
   onDeleteExpense: (id: string) => void;
+  cashCloses: CashClose[];
+  onSaveCashClose: (close: CashClose) => void;
 }
 
 const MONTHS_AR = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
@@ -62,7 +65,7 @@ export const CashView: React.FC<CashViewProps> = (props) => {
 };
 
 // ---------------------------------------------------------------- تسليم الصندوق اليومي
-const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings }) => {
+const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings, cashCloses, onSaveCashClose, currentUser }) => {
   const [date, setDate] = useState(todayStr());
   const [openStaff, setOpenStaff] = useState<string | null>(null);
   const cur = settings.currency;
@@ -80,6 +83,10 @@ const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings })
     }).sort((a, b) => b.total - a.total);
   }, [payments, expenses, date]);
 
+  const states = useMemo(() => new Map(closeState(rows, cashCloses, date).map(st => [st.name, st])), [rows, cashCloses, date]);
+  const closeSum = closeSummary([...states.values()]);
+  const shortages = useMemo(() => monthlyShortages(cashCloses, date.slice(0, 7)), [cashCloses, date]);
+
   const totals = {
     count: rows.reduce((a, r) => a + r.list.length, 0),
     total: rows.reduce((a, r) => a + r.total, 0),
@@ -95,6 +102,8 @@ const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings })
       METHODS.filter(m => r.byMethod[m]).forEach(m => lines.push(`   • ${PAYMENT_METHOD_LABELS[m]}: ${fmt(r.byMethod[m])}`));
       if (r.paidOut) lines.push(`   • مصاريف دفعها: ${fmt(r.paidOut)}`);
       lines.push(`   ✅ المطلوب تسليمه نقداً: ${fmt(r.handOver)}`);
+      const c = states.get(r.name)?.close;
+      if (c) lines.push(`   🤝 المستلم فعلاً: ${fmt(c.counted)} (${DIFF_LABEL[diffKind(c.expected, c.counted)]}${diffKind(c.expected, c.counted) === 'exact' ? '' : ` ${fmt(Math.abs(c.counted - c.expected))}`})`);
     });
     lines.push('', `💰 المجموع: ${fmt(totals.total)} (${totals.count} وصل)`, `💵 النقد المطلوب تسليمه: ${fmt(totals.handOver)}`);
     return lines.join('\n');
@@ -133,6 +142,14 @@ const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings })
         <Stat label="النقد المطلوب تسليمه" value={fmt(totals.handOver)} sub={totals.paidOut ? `بعد مصاريف ${fmt(totals.paidOut)}` : 'لا مصاريف مدفوعة'} tone="amber" />
       </div>
 
+      {rows.length > 0 && (closeSum.open.length > 0 || closeSum.short > 0 || closeSum.over > 0) && (
+        <div className="flex flex-wrap gap-2 text-xs">
+          {closeSum.open.length > 0 && <span className="px-3 py-1.5 rounded-full bg-amber-950/50 border border-amber-800/60 text-amber-200">لم يُستلم بعد من: {closeSum.open.join('، ')}</span>}
+          {closeSum.short > 0 && <span className="px-3 py-1.5 rounded-full bg-rose-950/50 border border-rose-800/60 text-rose-200">عجز اليوم: {fmt(closeSum.short)}</span>}
+          {closeSum.over > 0 && <span className="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200">زيادة اليوم: {fmt(closeSum.over)}</span>}
+        </div>
+      )}
+
       {rows.length === 0 ? (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-sm text-slate-400">
           <Receipt className="w-10 h-10 mx-auto mb-2 text-slate-600" />
@@ -157,6 +174,11 @@ const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings })
                   {r.paidOut > 0 && <div className="text-[10px] text-slate-500">دفع مصاريف {fmt(r.paidOut)}</div>}
                 </div>
               </button>
+              <HandoverStrip state={states.get(r.name)!} date={date} fmt={fmt}
+                onSave={(counted, note) => onSaveCashClose({
+                  id: closeId(date, r.name), date, staffName: r.name, expected: r.handOver, counted, note: note || undefined,
+                  closedBy: currentUser.name, createdAt: new Date().toISOString(),
+                })} />
               {openStaff === r.name && r.list.length > 0 && (
                 <div className="border-t border-slate-800 overflow-x-auto">
                   <table className="w-full text-xs text-right">
@@ -181,6 +203,79 @@ const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings })
           ))}
         </div>
       )}
+
+      {shortages.length > 0 && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h3 className="text-sm font-bold text-white mb-2">العجز المتراكم هذا الشهر</h3>
+          <ul className="space-y-1 text-xs">
+            {shortages.map(x => (
+              <li key={x.name} className="flex justify-between gap-2 text-slate-300">
+                <span>{x.name} <span className="text-slate-500">({x.days === 1 ? 'يوم واحد' : x.days === 2 ? 'يومان' : `${x.days} أيام`})</span></span>
+                <span className="font-bold text-rose-300">{fmt(x.short)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** استلام النقد من الموظف: المبلغ المعدود فعلاً مقابل المطلوب حسب الوصولات */
+const HandoverStrip: React.FC<{ state: CloseRowState; date: string; fmt: (n: number) => string; onSave: (counted: number, note: string) => void }> = ({ state, date, fmt, onSave }) => {
+  const [editing, setEditing] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const c = state.close;
+  const start = () => { setAmount(String(c ? c.counted : Math.max(0, state.expected))); setNote(c?.note || ''); setEditing(true); };
+  if (!editing && c) {
+    const kind = diffKind(c.expected, c.counted);
+    const tone = kind === 'exact' ? 'text-emerald-300' : kind === 'short' ? 'text-rose-300' : 'text-amber-300';
+    return (
+      <div className="border-t border-slate-800 px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+        <Check className="w-4 h-4 text-emerald-400" />
+        <span className="text-slate-300">استُلم {fmt(c.counted)} • {c.closedBy}</span>
+        <span className={`font-bold ${tone}`}>{DIFF_LABEL[kind]}{kind === 'exact' ? '' : ` ${fmt(Math.abs(c.counted - c.expected))}`}</span>
+        {c.note && <span className="text-slate-500">«{c.note}»</span>}
+        {state.changed && <span className="text-amber-300">تغيّرت الوصولات بعد الاستلام (المطلوب الآن {fmt(state.expected)})</span>}
+        <button type="button" onClick={start} className="ms-auto h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">أعد العدّ</button>
+      </div>
+    );
+  }
+  if (!editing) {
+    if (state.expected <= 0) return null;
+    return (
+      <div className="border-t border-slate-800 px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-amber-200">لم يُستلم النقد بعد</span>
+        <button type="button" onClick={start} className="ms-auto h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">استلم النقد</button>
+      </div>
+    );
+  }
+  const counted = Math.round(Number(amount));
+  const valid = amount.trim() !== '' && Number.isFinite(counted) && counted >= 0;
+  const kind = valid ? diffKind(state.expected, counted) : 'exact';
+  return (
+    <div className="border-t border-slate-800 px-4 py-3 space-y-2 text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+        <label className="block text-slate-400">المبلغ الذي استلمته فعلاً ({date})
+          <input type="number" inputMode="numeric" min={0} value={amount} onChange={e => setAmount(e.target.value)} autoFocus
+            className="mt-1 w-full h-11 bg-slate-950 border border-slate-700 rounded-lg px-3 text-sm text-white font-mono" />
+        </label>
+        <label className="block text-slate-400">ملاحظة (اختياري)
+          <input value={note} onChange={e => setNote(e.target.value)} placeholder="مثلاً: سلّم الباقي غداً"
+            className="mt-1 w-full h-11 bg-slate-950 border border-slate-700 rounded-lg px-3 text-sm text-white" />
+        </label>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setEditing(false)} className="h-11 px-3 rounded-lg bg-slate-800 text-slate-300 font-bold cursor-pointer">إلغاء</button>
+          <button type="button" disabled={!valid} onClick={() => { onSave(counted, note.trim()); setEditing(false); }}
+            className="h-11 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold cursor-pointer">سجّل الاستلام</button>
+        </div>
+      </div>
+      <div className="text-slate-400">
+        المطلوب حسب الوصولات: <b className="text-white">{fmt(state.expected)}</b>
+        {valid && <> • <b className={kind === 'exact' ? 'text-emerald-300' : kind === 'short' ? 'text-rose-300' : 'text-amber-300'}>
+          {DIFF_LABEL[kind]}{kind === 'exact' ? '' : ` ${fmt(Math.abs(counted - state.expected))}`}</b></>}
+      </div>
     </div>
   );
 };

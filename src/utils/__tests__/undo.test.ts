@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UndoEntry, UndoState, canon, countConflicts, diffStates, revertList } from '../undo';
 
-const empty = (): UndoState => ({ subscribers: [], payments: [], tickets: [], providers: [], towers: [], expenses: [], devices: [], leads: [] });
+const empty = (): UndoState => ({ subscribers: [], payments: [], tickets: [], providers: [], towers: [], expenses: [], devices: [], leads: [], cashCloses: [] });
 const entryOf = (before: UndoState, after: UndoState): UndoEntry => ({ id: 'e', label: 't', at: '', by: 'a', changes: diffStates(before, after) });
 
 describe('undo diff and revert', () => {

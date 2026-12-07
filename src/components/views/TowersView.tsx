@@ -4,13 +4,15 @@ import { Expense, PaymentRecord, Subscriber, SystemSettings, TowerPoint } from '
 import { getTowerState, subscribeTowers } from '../../utils/towerMonitor';
 import { expensesByTower } from '../../utils/expenses';
 import { todayStr } from '../../utils/dates';
+import { dueLabel, dueTasks, taskLabel } from '../../utils/maintenance';
+import { TowerMaintenanceModal } from '../TowerMaintenanceModal';
 import { formatCurrency } from '../../utils/storage';
 import { LOAD_WARN_PCT, towerHealth } from '../../utils/dashboardStats';
 import { useTowerUptime } from '../../hooks/useTowerUptime';
 import { computeTowerStats, NO_TOWER_LABEL, sortTowerStats, TowerSortKey, TowerStats } from '../../utils/towers';
 import {
   TowerControl, Plus, Edit, Trash2, Users, TrendingUp, Wallet, AlertTriangle, MapPin, Network,
-  ArrowLeftRight, Search, Trophy, X, CheckCircle2,
+  ArrowLeftRight, Search, Trophy, X, CheckCircle2, Wrench,
 } from 'lucide-react';
 
 interface TowersViewProps {
@@ -27,6 +29,9 @@ interface TowersViewProps {
   onShowSubscribers: (towerName: string) => void;
   /** مصاريف تشغيلية (للمكتب فقط) لحساب صافي كل برج */
   expenses?: Expense[];
+  userName: string;
+  /** حفظ خطة صيانة برج (للمكتب) */
+  onSaveMaintenance: (tower: TowerPoint, label: string) => void;
 }
 
 const SORTS: { key: TowerSortKey; label: string }[] = [
@@ -55,7 +60,12 @@ export const TowersView: React.FC<TowersViewProps> = ({
   onMoveSubscribers,
   onShowSubscribers,
   expenses = [],
+  userName,
+  onSaveMaintenance,
 }) => {
+  const [maintId, setMaintId] = useState<string | null>(null);
+  const maintTower = maintId ? towers.find(t => t.id === maintId) || null : null;
+  const due = useMemo(() => dueTasks(towers, todayStr()), [towers]);
   const [sortKey, setSortKey] = useState<TowerSortKey>('subscribers');
   // التوفر (من سجل الخادم) والحمل (من سعة البرج)
   const outageLog = useTowerUptime(canEdit);
@@ -111,6 +121,24 @@ export const TowersView: React.FC<TowersViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {maintTower && <TowerMaintenanceModal tower={maintTower} canEdit={canEdit} userName={userName} onSave={onSaveMaintenance} onClose={() => setMaintId(null)} />}
+      {due.length > 0 && (
+        <div className="bg-slate-900 border border-amber-800/60 rounded-2xl p-4 space-y-2">
+          <h2 className="text-sm font-bold text-amber-200 flex items-center gap-2"><Wrench className="w-4 h-4" /> صيانة مستحقة ({due.length})</h2>
+          <ul className="space-y-1.5">
+            {due.slice(0, 8).map(d => (
+              <li key={`${d.tower.id}-${d.task.id}`}>
+                <button type="button" onClick={() => setMaintId(d.tower.id)}
+                  className="w-full text-right rounded-xl bg-slate-950/60 border border-slate-800 hover:border-slate-700 px-3 py-2 flex flex-wrap items-center gap-2 cursor-pointer">
+                  <span className="text-sm font-bold text-white">{d.tower.name}</span>
+                  <span className="text-xs text-slate-300 flex-1">{taskLabel(d.task)}</span>
+                  <span className={`text-[11px] font-bold ${d.days < 0 ? 'text-rose-300' : 'text-amber-300'}`}>{dueLabel(d.days)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {/* Header + KPIs */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -307,6 +335,13 @@ export const TowersView: React.FC<TowersViewProps> = ({
                           <button type="button" onClick={() => onShowSubscribers(s.name)} title="عرض مشتركي هذا البرج"
                             className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-bold cursor-pointer whitespace-nowrap">
                             المشتركون
+                          </button>
+                        )}
+                        {s.tower && (canEdit || (s.tower.maintenance || []).length > 0) && (
+                          <button type="button" onClick={() => setMaintId(s.tower!.id)} title="خطة الصيانة"
+                            className="relative px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap flex items-center gap-1">
+                            <Wrench className="w-3.5 h-3.5" /> الصيانة
+                            {due.some(d => d.tower.id === s.tower!.id) && <span className="w-2 h-2 rounded-full bg-amber-400" aria-label="مهمة مستحقة" />}
                           </button>
                         )}
                         {canEdit && s.tower && (

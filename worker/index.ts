@@ -7,6 +7,7 @@
  *   لكل منها رقم نسخة متصاعد، والأجهزة تسحب ما تغيّر منذ آخر رقم رأته
  */
 
+import { appendError, isTransientError, safePath, type ServerErrorEntry } from '../shared/serverErrors';
 import { handleAdvisorChat, advisorStatus } from './advisor';
 import { BACKUP_SCHEMA, createBackup, listBackups, readBackup } from './backup';
 import { PORTAL_ISSUES, buildPortalTicket, nextTicketNumberFrom, portalAccount, portalSigs, portalSubscriber, rotatePortalSecret, type PortalIssue } from './portal';
@@ -529,13 +530,17 @@ interface RecordRow {
   version: number;
 }
 
+function safeParse(text: string): unknown {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
 function outRecord(r: RecordRow) {
   return {
     collection: r.collection,
     id: r.id,
     version: r.version,
     deleted: !!r.deleted,
-    data: r.deleted || !r.data ? null : JSON.parse(r.data),
+    data: r.deleted || !r.data ? null : safeParse(r.data),
   };
 }
 
@@ -553,7 +558,8 @@ async function handlePull(url: URL, db: D1Database, role: Role) {
     .bind(since, PULL_LIMIT)
     .all<RecordRow>();
   const cursor = results.length ? results[results.length - 1].version : since;
-  const visible = results.filter(r => !HIDDEN_FROM[r.collection]?.includes(role));
+  // سجل تالف (JSON غير صالح) لا يوقف المزامنة: يُتخطى ويتقدم المؤشر
+  const visible = results.filter(r => !HIDDEN_FROM[r.collection]?.includes(role) && (r.deleted || !r.data || safeParse(r.data) !== null));
   return json({
     epoch: meta.epoch,
     records: visible.map(outRecord),
@@ -678,10 +684,7 @@ async function renewalViolation(db: D1Database, oldJson: string | null, next: an
   }
   const discount = Number(next.cycleDiscount) || 0;
   if (discount <= 0) return null;
-  const row = await db.prepare(`SELECT data FROM records WHERE collection = 'settings' AND deleted = 0 LIMIT 1`).first<{ data: string }>();
-  let promos: Promotion[] = [];
-  try { promos = row ? (JSON.parse(row.data).promotions || []) : []; } catch { promos = []; }
-  const promo = promos.find(p => p.id === next.cyclePromotionId);
+  const promo = (await loadPromotions(db)).find(p => p.id === next.cyclePromotionId);
   // «موقوف» يخفي العرض من نافذة التجديد فقط؛ لا نرفض تجديداً سُجّل (ربما دون إنترنت) قبل إيقافه
   const ok = !!promo && verifyCycleDiscount({ ...promo, active: true }, {
     cycleMonths: Number(next.cycleMonths) || 1,
@@ -693,9 +696,16 @@ async function renewalViolation(db: D1Database, oldJson: string | null, next: an
   return ok ? null : 'الخصم لا يطابق عرضاً فعالاً. حدّث الصفحة وحاول ثانية.';
 }
 
-async function loadPromotions(db: D1Database): Promise<Promotion[]> {
-  const row = await db.prepare(`SELECT data FROM records WHERE collection = 'settings' AND deleted = 0 LIMIT 1`).first<{ data: string }>();
-  try { return row ? (JSON.parse(row.data).promotions || []) : []; } catch { return []; }
+// العروض تُقرأ مرة واحدة لكل طلب (حد الخطة المجانية: 50 استعلاماً لكل طلب)
+const promoCache = new WeakMap<D1Database, Promise<Promotion[]>>();
+function loadPromotions(db: D1Database): Promise<Promotion[]> {
+  let p = promoCache.get(db);
+  if (!p) {
+    p = db.prepare(`SELECT data FROM records WHERE collection = 'settings' AND deleted = 0 LIMIT 1`).first<{ data: string }>()
+      .then(row => { try { return row ? (JSON.parse(row.data).promotions || []) : []; } catch { return []; } });
+    promoCache.set(db, p);
+  }
+  return p;
 }
 
 async function newCustomerViolation(db: D1Database, next: any): Promise<string | null> {
@@ -728,6 +738,7 @@ function auditSummary(collection: Collection, d: any): string {
     case 'tickets': return `${d.ticketNumber || ''} • ${d.subscriberName || ''}`;
     case 'devices': return `${d.model || ''}${d.serial ? ` • ${d.serial}` : ''}${d.subscriberName ? ` • ${d.subscriberName}` : ''}`;
     case 'leads': return `${d.name || ''} • ${d.status || ''}`;
+    case 'cashCloses': return `${d.date || ''} • ${d.staffName || ''} • ${num(d.counted)} / ${num(d.expected)}`;
     case 'expenses': return `${d.category || ''} • ${num(d.amount)}${d.towerName ? ` • ${d.towerName}` : ''}`;
     case 'settings': return 'إعدادات المنظومة';
     default: return String(d.name || '');
@@ -893,6 +904,7 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
 
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const db = env.DB;
+  promoCache.delete(db); // كاش العروض صالح لطلب واحد فقط
   await ensureSchema(db);
   const path = url.pathname.replace(/\/+$/, '');
   const method = req.method;
@@ -974,6 +986,18 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const from = Date.now() - 31 * 86_400_000;
     return json({ since: log?.since ?? null, items: (log?.items || []).filter(o => o.to === undefined || o.to >= from) });
   }
+  if (path === '/api/errors' && method === 'GET') {
+    requireAdmin(user);
+    const row = await db.prepare(`SELECT value FROM meta WHERE key = 'error_log'`).first<{ value: string }>();
+    let log: ServerErrorEntry[] = [];
+    try { log = row ? JSON.parse(row.value) : []; } catch { log = []; }
+    return json({ errors: log });
+  }
+  if (path === '/api/errors' && method === 'DELETE') {
+    requireAdmin(user);
+    await db.prepare(`DELETE FROM meta WHERE key = 'error_log'`).run();
+    return json({ ok: true });
+  }
   if (path === '/api/reports/monthly' && method === 'GET') {
     if (!OFFICE_ROLES.includes(user.role)) throw new HttpError(403, 'غير مسموح.');
     const month = url.searchParams.get('month') || '';
@@ -1011,7 +1035,20 @@ export default {
       } catch (err) {
         if (err instanceof HttpError) return json({ error: err.message }, err.status);
         console.error(err);
-        return json({ error: 'خطأ داخلي في الخادم.' }, 500);
+        const message = String((err as Error)?.message || err).slice(0, 300);
+        const transient = isTransientError(message);
+        const ref = Math.random().toString(36).slice(2, 8).toUpperCase();
+        try {
+          const row = await env.DB.prepare(`SELECT value FROM meta WHERE key = 'error_log'`).first<{ value: string }>();
+          let log: ServerErrorEntry[] | null = null;
+          try { log = row ? JSON.parse(row.value) : null; } catch { log = null; }
+          const next = appendError(log, { at: Date.now(), method: req.method, path: safePath(url.pathname), message, ref, transient });
+          await env.DB.prepare(`INSERT INTO meta (key, value) VALUES ('error_log', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+            .bind(JSON.stringify(next)).run();
+        } catch { /* السجل اختياري */ }
+        // مؤقت (قاعدة البيانات مشغولة): 503 فتعيد الواجهة المحاولة بصمت
+        if (transient) return json({ error: 'الخادم مشغول لحظياً، ستُعاد المحاولة تلقائياً.', ref }, 503);
+        return json({ error: `خطأ داخلي في الخادم (رمز ${ref}).`, ref }, 500);
       }
     }
     if (env.ASSETS) return env.ASSETS.fetch(req);
