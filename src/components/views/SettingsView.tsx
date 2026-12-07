@@ -34,6 +34,7 @@ import { appConfirm, notify } from '../ui/Dialogs';
 import { QiPaySettingsCard } from '../QiPaySettingsCard';
 import { MessageTemplatesCard } from '../MessageTemplatesCard';
 import { ServerBackupsCard } from '../ServerBackupsCard';
+import { ServerErrorsCard } from '../ServerErrorsCard';
 import { TwoFactorCard } from '../TwoFactorCard';
 
 interface SettingsViewProps {
@@ -584,6 +585,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       <ServerBackupsCard />
+
+      {currentUser?.role === 'admin' && <ServerErrorsCard />}
 
       <TwoFactorCard />
 

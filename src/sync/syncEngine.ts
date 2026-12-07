@@ -122,6 +122,8 @@ export class SyncEngine {
   private running = false;
   private again = false;
   private status: SyncStatus = { phase: 'idle', lastSyncAt: null, pending: 0 };
+  /** تغييرات رفضها الخادم بخطأ داخلي في آخر رفع (تبقى معلقة وتُعاد في الدورة التالية) */
+  private stuck: string[] = [];
 
   constructor(
     private adapters: () => Record<CollectionName, CollectionAdapter>,
@@ -188,7 +190,16 @@ export class SyncEngine {
           await this.pull();
         }
       } while (this.again);
-      this.setStatus({ phase: 'synced', lastSyncAt: Date.now(), pending: 0 });
+      if (this.stuck.length) {
+        this.setStatus({
+          phase: 'error',
+          lastSyncAt: Date.now(),
+          pending: this.pendingCount(),
+          message: `تمت المزامنة، لكن تعذر رفع ${this.stuck.length === 1 ? 'تغيير واحد' : `${this.stuck.length} تغييرات`}: ${this.stuck[0]} ستُعاد المحاولة تلقائياً.`,
+        });
+      } else {
+        this.setStatus({ phase: 'synced', lastSyncAt: Date.now(), pending: 0 });
+      }
     } catch (err) {
       const e = err as ApiError;
       if (e?.status === 401) {
@@ -303,10 +314,24 @@ export class SyncEngine {
     this.setStatus({ pending: changes.length });
     const rejected: string[] = [];
 
-    for (let i = 0; i < changes.length; i += PUSH_CHUNK) {
-      const chunk = changes.slice(i, i + PUSH_CHUNK);
+    this.stuck = [];
+    // خطأ خادم (500) في دفعة: تُرسل تغييراتها واحداً واحداً، والتغيير الذي يفشل وحده يبقى معلقاً
+    // ولا يوقف بقية المزامنة (كان سجل واحد يوقف رفع وسحب كل شيء)
+    const queue: typeof changes[] = [];
+    for (let i = 0; i < changes.length; i += PUSH_CHUNK) queue.push(changes.slice(i, i + PUSH_CHUNK));
+    while (queue.length) {
+      const chunk = queue.shift()!;
       const sent = new Map(chunk.map(ch => [`${ch.collection}\u0000${ch.id}`, ch.data ? canonical(ch.collection, ch.data) : null]));
-      const { results } = await apiRequest<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk } });
+      let results: PushResult[];
+      try {
+        ({ results } = await apiRequest<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk } }));
+      } catch (err) {
+        const e = err as ApiError;
+        if (e?.offline || e?.status === 401 || !(e?.status >= 500)) throw err;
+        if (chunk.length > 1) { queue.unshift(...chunk.map(ch => [ch])); continue; }
+        this.stuck.push(e.message);
+        continue;
+      }
 
       const adapters = this.adapters();
       const opsBy: Partial<Record<CollectionName, Op[]>> = {};
