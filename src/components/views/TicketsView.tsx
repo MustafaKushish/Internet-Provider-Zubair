@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { SupportTicket, Subscriber } from '../../types/isp';
+import { SupportTicket, Subscriber, SystemSettings } from '../../types/isp';
+import { FeedbackPanel } from '../FeedbackPanel';
+import { feedbackMessage, subscriberStub } from '../../utils/feedback';
 import {
   Wrench,
   Plus,
@@ -26,6 +28,9 @@ interface TicketsViewProps {
   onDeleteTicket: (ticketId: string) => void;
   onQuickResolve: (ticketId: string) => void;
   onQuickClose: (ticketId: string) => void;
+  settings: SystemSettings;
+  /** طلب التقييم أُرسل / سُجّل رد المشترك */
+  onFeedback: (ticketId: string, action: { sent: true } | { stars: number }) => void;
 }
 
 export const TicketsView: React.FC<TicketsViewProps> = ({
@@ -36,7 +41,15 @@ export const TicketsView: React.FC<TicketsViewProps> = ({
   onDeleteTicket,
   onQuickResolve,
   onQuickClose,
+  settings,
+  onFeedback,
 }) => {
+  const askFeedback = (t: SupportTicket) => {
+    const sub = subscribers.find(s => s.id === t.subscriberId) || subscriberStub(t);
+    window.open(generateWhatsAppLink(sub.phone || t.phone, feedbackMessage(sub, settings, 'ticket', t)), '_blank');
+    onFeedback(t.id, { sent: true });
+  };
+
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'in_progress' | 'resolved' | 'closed'>('all');
   const [issueFilter, setIssueFilter] = useState('all');
 
@@ -281,6 +294,13 @@ ${ticket.resolutionNotes ? `ملاحظات الحل: ${ticket.resolutionNotes}` 
                     <p className="text-xs text-slate-300 mt-2 bg-slate-850 p-2 rounded-lg border border-slate-800">
                       {tkt.description}
                     </p>
+                  )}
+
+                  {(isResolved || isClosed) && (
+                    <div className="mt-2">
+                      <FeedbackPanel title="رضا المشترك عن الحل" feedback={tkt.feedback}
+                        onSend={() => askFeedback(tkt)} onRate={(stars) => onFeedback(tkt.id, { stars })} />
+                    </div>
                   )}
 
                   {/* Resolution Notes */}

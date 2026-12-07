@@ -15,7 +15,7 @@ interface AuditEntry {
 }
 
 const COLLECTION_LABEL: Record<string, string> = {
-  subscribers: 'مشترك', payments: 'وصل', tickets: 'بلاغ', providers: 'مزود', towers: 'برج', settings: 'الإعدادات', expenses: 'مصروف',
+  subscribers: 'مشترك', payments: 'وصل', tickets: 'بلاغ', providers: 'مزود', towers: 'برج', settings: 'الإعدادات', expenses: 'مصروف', devices: 'جهاز', leads: 'مهتم', cashCloses: 'استلام صندوق',
 };
 const ACTION: Record<string, { label: string; cls: string }> = {
   create: { label: 'أضاف', cls: 'bg-emerald-950 border-emerald-800 text-emerald-300' },

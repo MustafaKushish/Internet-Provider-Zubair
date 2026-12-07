@@ -738,6 +738,7 @@ function auditSummary(collection: Collection, d: any): string {
     case 'tickets': return `${d.ticketNumber || ''} • ${d.subscriberName || ''}`;
     case 'devices': return `${d.model || ''}${d.serial ? ` • ${d.serial}` : ''}${d.subscriberName ? ` • ${d.subscriberName}` : ''}`;
     case 'leads': return `${d.name || ''} • ${d.status || ''}`;
+    case 'cashCloses': return `${d.date || ''} • ${d.staffName || ''} • ${num(d.counted)} / ${num(d.expected)}`;
     case 'expenses': return `${d.category || ''} • ${num(d.amount)}${d.towerName ? ` • ${d.towerName}` : ''}`;
     case 'settings': return 'إعدادات المنظومة';
     default: return String(d.name || '');

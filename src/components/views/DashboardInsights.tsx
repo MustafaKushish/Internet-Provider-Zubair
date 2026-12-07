@@ -9,12 +9,13 @@ import { importedIds, LOST_AFTER_DAYS, lastMonthKeys, subscriberMovement } from 
 import { costBreakdown, customerValue, debtAging, LOAD_WARN_PCT, marketingExpenses, marketingStats, recentlyLapsed, towerHealth } from '../../utils/dashboardStats';
 import { EMPTY_LAYOUT, loadLayout, moveCard, orderedIds, saveLayout, toggleHidden, type DashLayout } from '../../utils/dashboardLayout';
 import { useTowerUptime } from '../../hooks/useTowerUptime';
+import { feedbackStats } from '../../utils/feedback';
 import { formatMonthsAr } from '../../utils/debt';
 import { NO_TOWER_LABEL, normTower } from '../../utils/towers';
 import { addMonthsToDateStr, diffDays, todayStr } from '../../utils/dates';
 import {
   ArrowUpRight, ArrowDownRight, Minus, Target, TrendingUp, CalendarRange, Users, Layers, Wallet, UserCheck, Wrench, Table2, BarChart3, Pencil, Check,
-  Megaphone, Hourglass, Send, ChevronLeft, Gem, PieChart, RadioTower, SlidersHorizontal, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw,
+  Megaphone, Star, Hourglass, Send, ChevronLeft, Gem, PieChart, RadioTower, SlidersHorizontal, ArrowUp, ArrowDown, Eye, EyeOff, RotateCcw,
 } from 'lucide-react';
 
 /*
@@ -48,7 +49,7 @@ interface Props {
 /** البطاقات القابلة للإخفاء والترتيب (kpi و target تبقيان أعلى اللوحة: إخفاء فقط) */
 const CARDS: Array<[string, string]> = [
   ['kpi', 'مؤشرات الشهر والمقارنة'], ['target', 'هدف التحصيل الشهري'],
-  ['growth', 'نمو الشبكة'], ['aging', 'عمر الديون'], ['marketing', 'نتيجة التسويق'], ['value', 'قيمة المشترك'],
+  ['growth', 'نمو الشبكة'], ['aging', 'عمر الديون'], ['marketing', 'نتيجة التسويق'], ['value', 'قيمة المشترك'], ['satisfaction', 'رضا المشتركين'],
   ['costs', 'أين يذهب المال'], ['towers', 'الأبراج: الحمل والتوفر'], ['trend', 'التحصيل وصافي الربح'], ['forecast', 'التجديدات المتوقعة'],
   ['status', 'حالة المشتركين'], ['plans', 'الباقات والمزودون'], ['methods', 'طرق الدفع'], ['staff', 'تحصيل الموظفين'], ['tickets', 'الدعم الفني'],
 ];
@@ -166,6 +167,7 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
   const value = useMemo(() => customerValue(subscribers, movement), [subscribers, movement]);
   const costs = useMemo(() => costBreakdown(expenses, payments, subscribers, thisMonth), [expenses, payments, subscribers, thisMonth]);
   const health = useMemo(() => towerHealth(subscribers, towers, outageLog, Date.now()), [subscribers, towers, outageLog]);
+  const sat = useMemo(() => feedbackStats(subscribers, tickets, addMonthsToDateStr(todayStr(), -3)), [subscribers, tickets]);
   const loaded = health.filter(h => h.load !== null).sort((a, b) => b.load! - a.load!);
   const overloaded = loaded.filter(h => h.load! >= LOAD_WARN_PCT);
   const monitoredUp = health.filter(h => h.uptime !== null);
@@ -546,6 +548,33 @@ export const DashboardInsights: React.FC<Props> = ({ subscribers, payments, expe
           {value.maxCostPerNew !== null && value.maxCostPerNew > 0 && (
             <p className="mt-3 text-[11px] text-cyan-100 bg-cyan-950/30 border border-cyan-900/60 rounded-lg px-2.5 py-1.5">
               الإعلان مربح ما دامت كلفة المشترك الجديد أقل من <b>{fmt(value.maxCostPerNew)}</b> (ثلث ربحه طوال بقائه){mkt.costPerNew !== null ? ` • الآن ${fmt(mkt.costPerNew)}` : ''}.
+            </p>
+          )}
+        </Card>}
+
+        {(sat.count > 0 || sat.waiting > 0) && <Card cid="satisfaction" title="رضا المشتركين" icon={<Star className="w-4 h-4 text-cyan-400" />}
+          sub="تقييمات 1–5 بعد التركيب وحل الأعطال — آخر 3 أشهر">
+          <div className="flex items-end gap-3">
+            <div className="text-3xl font-bold text-white">{sat.avg ?? '—'}<span className="text-sm text-slate-400"> / 5</span></div>
+            <div className="text-xs text-slate-400 pb-1">{sat.count} تقييم{sat.waiting ? ` • ${sat.waiting} بانتظار الرد` : ''}</div>
+          </div>
+          <div className="mt-3 space-y-1">
+            {[5, 4, 3, 2, 1].map(n => {
+              const c = sat.dist[n - 1];
+              return (
+                <div key={n} className="flex items-center gap-2 text-[11px]">
+                  <span className="w-8 text-slate-400">{n} ★</span>
+                  <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div className={`h-full rounded-full ${n <= 2 ? 'bg-rose-500' : n === 3 ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${sat.count ? (c / sat.count) * 100 : 0}%` }} />
+                  </div>
+                  <span className="w-6 text-left text-slate-300">{c}</span>
+                </div>
+              );
+            })}
+          </div>
+          {sat.unhappy.length > 0 && (
+            <p className="mt-3 text-[11px] text-rose-200 bg-rose-950/30 border border-rose-900/60 rounded-lg px-2.5 py-1.5">
+              غير راضين (اتصل بهم): {sat.unhappy.slice(0, 4).map(u => `${u.name} (${u.stars}★${u.source === 'install' ? '، تركيب' : ''})`).join('، ')}{sat.unhappy.length > 4 ? ` و${sat.unhappy.length - 4} آخرين` : ''}
             </p>
           )}
         </Card>}

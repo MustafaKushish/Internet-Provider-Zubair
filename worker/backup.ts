@@ -21,7 +21,7 @@ export const BACKUP_SCHEMA = [
 export const BACKUP_KEEP = 14;
 const CHUNK_BYTES = 800_000; // حد صف D1 حوالي 2 ميغابايت
 
-const ARRAY_KEYS = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'expenses', 'devices', 'leads'] as const;
+const ARRAY_KEYS = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'expenses', 'devices', 'leads', 'cashCloses'] as const;
 
 /** يبني كائن النسخة من صفوف records (دالة صرفة، مختبرة) */
 export function buildBackupObject(rows: Array<{ collection: string; data: string | null }>, now = new Date()) {

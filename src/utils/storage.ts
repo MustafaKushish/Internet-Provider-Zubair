@@ -20,7 +20,7 @@ import {
   INITIAL_STAFF_USERS,
   INITIAL_TOWERS
 } from '../data/initialData';
-import { Device, Lead, TowerPoint } from '../types/isp';
+import { CashClose, Device, Lead, TowerPoint } from '../types/isp';
 // مكتبة الإكسل كبيرة؛ تُحمَّل فقط عند الاستيراد أو التصدير
 const loadXlsx = () => import('xlsx');
 import { toLocalDateStr, todayStr, parseLocalDate, diffDays } from './dates';
@@ -35,6 +35,7 @@ const TOWERS_KEY = 'sas_plus_towers_kashish_v1';
 const EXPENSES_KEY = 'sas_plus_expenses_kashish_v1';
 const DEVICES_KEY = 'sas_plus_devices_kashish_v1';
 const LEADS_KEY = 'sas_plus_leads_kashish_v1';
+const CASH_CLOSES_KEY = 'sas_plus_cash_closes_kashish_v1';
 const SETTINGS_KEY = 'sas_plus_settings_kashish_v1';
 const ACTIVE_USER_KEY = 'sas_plus_active_user_kashish_v1';
 
@@ -672,3 +673,5 @@ export const loadDevices = (): Device[] => loadList<Device>(DEVICES_KEY);
 export const saveDevices = (l: Device[]) => saveList(DEVICES_KEY, l);
 export const loadLeads = (): Lead[] => loadList<Lead>(LEADS_KEY);
 export const saveLeads = (l: Lead[]) => saveList(LEADS_KEY, l);
+export const loadCashCloses = (): CashClose[] => loadList<CashClose>(CASH_CLOSES_KEY);
+export const saveCashCloses = (l: CashClose[]) => saveList(CASH_CLOSES_KEY, l);

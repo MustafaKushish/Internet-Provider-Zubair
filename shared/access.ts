@@ -43,8 +43,8 @@ export const canAccessTab = (role: Role, tab: string): boolean => (TAB_ACCESS[ta
 
 // ---------- مجموعات البيانات ----------
 
-export type Collection = 'subscribers' | 'payments' | 'tickets' | 'providers' | 'towers' | 'settings' | 'expenses' | 'devices' | 'leads';
-export const COLLECTION_NAMES: Collection[] = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'settings', 'expenses', 'devices', 'leads'];
+export type Collection = 'subscribers' | 'payments' | 'tickets' | 'providers' | 'towers' | 'settings' | 'expenses' | 'devices' | 'leads' | 'cashCloses';
+export const COLLECTION_NAMES: Collection[] = ['subscribers', 'payments', 'tickets', 'providers', 'towers', 'settings', 'expenses', 'devices', 'leads', 'cashCloses'];
 
 /** من يحق له الإنشاء / التعديل / الحذف في كل مجموعة (الخادم يفرضها، والواجهة تستعملها لإخفاء الأزرار) */
 export const COLLECTION_RULES: Record<Collection, { create: Role[]; update: Role[]; delete: Role[] }> = {
@@ -59,9 +59,12 @@ export const COLLECTION_RULES: Record<Collection, { create: Role[]; update: Role
   // الأجهزة والمهتمون: الفني يركّب الأجهزة ويسمع الطلبات، الحذف للمكتب
   devices: { create: ALL_ROLES, update: ALL_ROLES, delete: OFFICE_ROLES },
   leads: { create: ALL_ROLES, update: ALL_ROLES, delete: OFFICE_ROLES },
+  // استلام الصندوق مساءً: يسجله المكتب، والحذف للمدير فقط
+  cashCloses: { create: OFFICE_ROLES, update: OFFICE_ROLES, delete: ADMIN_ONLY },
 };
 
 /** مجموعات مالية لا تُرسل لهذه الأدوار عند السحب */
 export const HIDDEN_FROM: Partial<Record<Collection, Role[]>> = {
   expenses: ['technician'],
+  cashCloses: ['technician'],
 };

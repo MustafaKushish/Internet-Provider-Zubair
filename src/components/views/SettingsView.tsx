@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { SystemSettings, Subscriber, PaymentRecord, SupportTicket, UpstreamProvider, StaffUser, TowerPoint, Expense, Device, Lead } from '../../types/isp';
+import { SystemSettings, Subscriber, PaymentRecord, SupportTicket, UpstreamProvider, StaffUser, TowerPoint, Expense, Device, Lead, CashClose } from '../../types/isp';
 import { downloadFullBackup } from '../../utils/backup';
 import { todayStr } from '../../utils/dates';
 import {
@@ -57,6 +57,7 @@ interface SettingsViewProps {
     expenses?: Expense[];
     devices?: Device[];
     leads?: Lead[];
+    cashCloses?: CashClose[];
   }) => void;
   expenses?: Expense[];
   onResetToDemoData: () => void;
@@ -200,6 +201,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             expenses: Array.isArray(parsed.expenses) ? parsed.expenses : undefined,
             devices: Array.isArray(parsed.devices) ? parsed.devices : undefined,
             leads: Array.isArray(parsed.leads) ? parsed.leads : undefined,
+            cashCloses: Array.isArray(parsed.cashCloses) ? parsed.cashCloses : undefined,
           });
           notify('تم استعادة النسخة الاحتياطية بنجاح!', 'success');
         } else {
