@@ -29,6 +29,9 @@ describe('message templates', () => {
       expect(m).toContain('علي');
       expect(m).not.toMatch(/د\.ع|35,000/);
     }
+    // on a technician device the prices are missing completely
+    const { salePrice: _s, paidAmount: _p, carriedDebt: _c, ...noPrices } = owing;
+    expect(reminderMessage(noPrices as Subscriber, 'expiry', settings, [], { hideMoney: true })).toContain('علي');
     for (const m of Object.values(getWhatsAppTemplates(owing, settings, { hideMoney: true }))) expect(m).not.toMatch(/د\.ع|35,000/);
   });
   it('debt: promise and suggested-payment lines only when given', () => {

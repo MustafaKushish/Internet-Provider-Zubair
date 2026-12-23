@@ -98,6 +98,12 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   (`recover`), never deleted on the server.
   `/api/sync` returns `cols` (collections this role may see); a device whose stored `cols` lacks one pulls everything once, because its cursor already
   passed those records (new collection after an app update, or office login after a technician).
+- Technician data has no amounts: pure `shared/techView.ts`. The worker sends technicians `redact()`ed records (`payments` not at all, `HIDDEN_FROM`) and on
+  every push restores money, cycle dates and archive fields from the stored record (`keepProtected`), so a new money field on a synced record **must** be added to `HIDDEN` there.
+  A plan change or a new subscriber by a technician is priced by the server (`repriceForPlan`, `priceNewSubscriber`; `cashReceived` → first receipt with fixed id).
+  Requests carry `view` (`full`/`tech`); a technician request without `tech` (old app version) gets 409. The device stores its `view` in the sync state; another role
+  logging in runs `switchView` (push, full pull, replace all). Office login on a technician copy is blocked by `FullDataWait` until the full data is there; unsent office
+  work blocks the switch to technician (`needsOffice`). On technician devices prices are `undefined`, never 0. Tests: `worker/__tests__/techView.test.ts` (real worker + SQLite + sync engine).
 - `worker/sequence.ts` — receipt/ticket numbering and receipt lookups through two partial expression indexes. The query must repeat the index
   expression and `collection = 'payments'` literally; `worker/__tests__/sequence.test.ts` checks the query plans with `node:sqlite`. The schema is
   created only when its hash (`SCHEMA_TAG`, meta `schema`) changed, so a normal request costs one query for it (limit 50 per request).

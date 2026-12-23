@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { Role } from '../../shared/access';
+import type { DataView } from '../../shared/techView';
 import { CollectionAdapter, CollectionName, SyncEngine, SyncStatus } from './syncEngine';
 
 const DEBOUNCE_MS = 1200;
@@ -20,12 +22,15 @@ export interface CloudSyncSource<T extends { id: string }> {
  */
 export function useCloudSync(options: {
   enabled: boolean;
+  role: Role;
   sources: Record<CollectionName, CloudSyncSource<any>>;
   onAuthError: () => void;
   onRejected: (messages: string[]) => void;
   onRecovered: (count: number) => void;
+  /** استُبدلت بيانات الجهاز بنسخة دور آخر */
+  onViewChanged: (view: DataView) => void;
 }) {
-  const { enabled, sources } = options;
+  const { enabled, role, sources } = options;
   const [status, setStatus] = useState<SyncStatus>({ phase: 'idle', lastSyncAt: null, pending: 0 });
 
   // أحدث قيم المصادر (تُحدَّث أيضاً فوراً عند تطبيق تغييرات الخادم)
@@ -60,6 +65,8 @@ export function useCloudSync(options: {
       () => callbacksRef.current.onAuthError(),
       msgs => callbacksRef.current.onRejected(msgs),
       n => callbacksRef.current.onRecovered(n),
+      () => callbacksRef.current.role,
+      v => callbacksRef.current.onViewChanged(v),
     );
   }
   const engine = engineRef.current;
@@ -88,7 +95,7 @@ export function useCloudSync(options: {
       window.removeEventListener('focus', run);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [enabled, engine]);
+  }, [enabled, engine, role]);
 
   // رفع التغييرات المحلية بعد توقف التعديل لحظة
   useEffect(() => {
@@ -98,5 +105,5 @@ export function useCloudSync(options: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, engine, ...values]);
 
-  return { status, syncNow: () => engine.sync(), resetSync: () => engine.reset() };
+  return { status, waitingForFullData: enabled && engine.needsFullData(), syncNow: () => engine.sync(), resetSync: () => engine.reset() };
 }

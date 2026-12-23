@@ -1,5 +1,6 @@
 import { apiRequest, ApiError } from './api';
-import { COLLECTION_NAMES, type Collection } from '../../shared/access';
+import { COLLECTION_NAMES, COLLECTION_RULES, type Collection, type Role } from '../../shared/access';
+import { keepProtected, needsOffice, redact, viewOf, type DataView } from '../../shared/techView';
 import { LOCAL_KEYS, readLocal, writeLocal } from '../utils/localDb';
 
 /**
@@ -12,6 +13,7 @@ import { LOCAL_KEYS, readLocal, writeLocal } from '../utils/localDb';
  * - البيانات تبقى محفوظة في المتصفح، فالعمل يستمر بدون إنترنت ويُرفع عند عودة الاتصال
  * - الحذف يُرفع فقط إذا رأيناه يحدث على هذا الجهاز (`pendingDeletes`). سجل ناقص عند فتح التطبيق
  *   بلا حذف مسجّل = ضاع من التخزين، فيُستعاد من الظل ولا يُحذف من الخادم (`recover`)
+ * - الفني يستلم نسخة بلا مبالغ (`view: 'tech'`). دخول دور آخر على نفس الجهاز يبدّل النسخة كلها (`switchView`)
  */
 
 export type CollectionName = Collection;
@@ -45,6 +47,8 @@ interface PersistedState {
   verify?: boolean;
   /** المجموعات التي سُحبت حتى الآن (حسب دور المستخدم ونسخة التطبيق) */
   cols?: string[];
+  /** نسخة البيانات على الجهاز: كاملة للمكتب أو بلا مبالغ للفني (بلا قيمة = حفظها إصدار قديم، وهي كاملة) */
+  view?: DataView;
   shadow: Record<string, Record<string, string>>;
 }
 
@@ -133,7 +137,16 @@ export class SyncEngine {
     private onAuthError: () => void,
     private onRejected: (messages: string[]) => void,
     private onRecovered: (count: number) => void = () => {},
+    private role: () => Role = () => 'admin',
+    private onViewChanged: (view: DataView) => void = () => {},
   ) {}
+
+  private view(): DataView { return viewOf(this.role()); }
+
+  /** المكتب دخل على جهاز بياناته بلا مبالغ: لا يُسمح بالعمل حتى تصل النسخة الكاملة */
+  needsFullData(): boolean {
+    return this.state.initialized && this.state.view === 'tech' && this.view() === 'full';
+  }
 
   private save() {
     writeLocal(LOCAL_KEYS.syncState, this.state);
@@ -226,6 +239,8 @@ export class SyncEngine {
     const adapter = this.adapters()[c];
     const shadow = this.shadowOf(c);
     const changes: { collection: CollectionName; id: string; deleted?: boolean; data?: Item }[] = [];
+    // الإعدادات للمدير فقط: القيم الافتراضية التي يكملها الجهاز ليست تعديلاً من الفني أو المحاسب
+    if (c === 'settings' && !COLLECTION_RULES.settings.update.includes(this.role())) return changes;
     const seen = new Set<string>();
     for (const item of adapter.get()) {
       if (!item || !item.id) continue;
@@ -258,7 +273,11 @@ export class SyncEngine {
         this.again = false;
         if (!this.state.initialized) {
           await this.initialSync();
+        } else if ((this.state.view || 'full') !== this.view()) {
+          this.trackDeletes();
+          await this.switchView();
         } else {
+          if (!this.state.view) { this.state.view = this.view(); this.save(); }
           this.trackDeletes();
           if (this.state.verify) await this.pull(true);
           await this.push();
@@ -308,7 +327,7 @@ export class SyncEngine {
     let cols: string[] | undefined;
     for (;;) {
       const res = await this.request<{ cols?: string[]; epoch: string; records: ServerRecord[]; cursor: number; hasMore: boolean }>(
-        `/api/sync?since=${cursor}`,
+        `/api/sync?since=${cursor}&view=${this.view()}`,
       );
       epoch = res.epoch;
       cols = res.cols?.filter(c => (COLLECTIONS as string[]).includes(c));
@@ -327,28 +346,65 @@ export class SyncEngine {
   private async initialSync() {
     const { epoch, records, cursor, cols } = await this.fetchAll(0);
     const live = records.filter(r => !r.deleted);
-    const adapters = this.adapters();
-    this.state = { epoch, cursor, cols, initialized: true, shadow: {} };
-
+    this.state = { epoch, cursor, cols, view: this.view(), initialized: true, shadow: {} };
     if (live.length > 0) {
-      // الأحدث أولاً كما تعرضه المنظومة
-      const sorted = [...live].sort((a, b) => b.version - a.version);
-      for (const c of COLLECTIONS) {
-        const own = sorted.filter(r => r.collection === c);
-        const shadow = this.shadowOf(c);
-        own.forEach(r => { shadow[r.id] = canonical(c, r.data); });
-        const ad = adapters[c];
-        // الإعدادات غير الموجودة على الخادم تبقى المحلية (وتُرفع)
-        if (c === 'settings' && own.length === 0) continue;
-        const items = own.map(r => (ad.fromServer ? ad.fromServer(r.data) : r.data));
-        ad.set(() => items);
-      }
+      this.replaceAll(live);
       this.save();
       // الإعدادات المحلية غير الموجودة على الخادم تُرفع في الدورة القادمة
       return;
     }
     this.save();
     await this.push();
+  }
+
+  /** نسخة الخادم تحل محل كل البيانات المحلية. pending: تعديلات لم تُرفع بعد تبقى فوقها وتُرفع لاحقاً */
+  private replaceAll(live: ServerRecord[], pending: { collection: CollectionName; id: string; deleted?: boolean; data?: Item }[] = []) {
+    const adapters = this.adapters();
+    // الأحدث أولاً كما تعرضه المنظومة
+    const sorted = [...live].sort((a, b) => b.version - a.version);
+    for (const c of COLLECTIONS) {
+      const own = sorted.filter(r => r.collection === c);
+      const shadow = this.shadowOf(c);
+      own.forEach(r => { shadow[r.id] = canonical(c, r.data); });
+      const ad = adapters[c];
+      // الإعدادات غير الموجودة على الخادم تبقى المحلية (وتُرفع)
+      if (c === 'settings' && own.length === 0) continue;
+      const mine = new Map(pending.filter(p => p.collection === c).map(p => [p.id, p]));
+      const items: Item[] = [];
+      for (const r of own) {
+        const p = mine.get(r.id);
+        mine.delete(r.id);
+        if (p?.deleted) continue;
+        items.push(p ? keepProtected(c, r.data, p.data!) : r.data);
+      }
+      const added = [...mine.values()].filter(p => p.data).map(p => (this.view() === 'tech' ? redact(c, p.data!) : p.data!));
+      ad.set(() => [...added, ...items].map(d => (ad.fromServer ? ad.fromServer(d) : d)));
+    }
+  }
+
+  /**
+   * دخل دور آخر على هذا الجهاز (مكتب ↔ فني): يُرفع ما لم يُرفع، ثم تُستبدل كل البيانات بنسخة الدور الجديد.
+   * الحذف من الجهاز هنا ليس حذفاً من الخادم، لأن الظل يُبنى من جديد مع البيانات.
+   */
+  private async switchView() {
+    const to = this.view();
+    const all = () => COLLECTIONS.flatMap(c => this.diff(c));
+    // عمل المكتب لا يُرفع بحساب الفني: يضيع التجديد أو يُرفض الوصل. (إصدار قديم بلا view: جهاز الفني نفسه)
+    if (to === 'tech' && this.state.view === 'full') {
+      const known = (c: CollectionName, id: string) => { const s = this.shadowOf(c)[id]; return s ? JSON.parse(s) : undefined; };
+      if (all().some(ch => needsOffice(ch, known(ch.collection, ch.id)))) {
+        throw new ApiError(409, 'على هذا الجهاز عمليات مالية لم تُرفع بعد. ليدخل المدير أو المحاسب أولاً حتى تُرفع، ثم الفني.');
+      }
+    }
+    await this.push();
+    if (to === 'tech' && this.stuck.length) throw new ApiError(500, this.stuck[0]);
+    const { epoch, records, cursor, cols } = await this.fetchAll(0);
+    if (this.view() !== to) { this.again = true; return; }
+    const pending = all();
+    this.state = { epoch, cursor, cols, view: to, initialized: true, shadow: {} };
+    this.replaceAll(records.filter(r => !r.deleted), pending);
+    this.save();
+    this.onViewChanged(to);
   }
 
   /** verify: يراجع كل سجلات الخادم، وعند تعارض مع نسخة محلية قديمة تُعتمد نسخة الخادم */
@@ -426,7 +482,7 @@ export class SyncEngine {
       const sent = new Map(chunk.map(ch => [`${ch.collection}\u0000${ch.id}`, ch.data ? canonical(ch.collection, ch.data) : null]));
       let results: PushResult[];
       try {
-        ({ results } = await this.request<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk } }));
+        ({ results } = await this.request<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk, view: this.state.view === 'tech' ? 'tech' : this.view() } }));
       } catch (err) {
         const e = err as ApiError;
         if (e?.offline || e?.status === 401 || !(e?.status >= 500)) throw err;

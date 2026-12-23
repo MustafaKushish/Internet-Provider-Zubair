@@ -8,6 +8,7 @@
  */
 
 import { mergeMaintenanceDone } from '../shared/maintenance';
+import { firstReceipt, keepProtected, planChanged, priceNewSubscriber, redact, repriceForPlan, type PriceBook } from '../shared/techView';
 import { fixSequenceNumbers, PAID_SINCE_SQL, RECEIPT_INDEXES } from './sequence';
 import { appendError, isTransientError, safePath, type ServerErrorEntry } from '../shared/serverErrors';
 import { handleAdvisorChat, advisorStatus } from './advisor';
@@ -576,13 +577,23 @@ function safeParse(text: string): unknown {
   try { return JSON.parse(text); } catch { return null; }
 }
 
-function outRecord(r: RecordRow) {
+/**
+ * الفني يستلم نسخة بلا مبالغ. نسخة قديمة من التطبيق لا تعرف ذلك وقد تعيد المبالغ الناقصة أصفاراً،
+ * لذلك لا نعطيها شيئاً حتى تُحدَّث. جهاز المكتب يطلب tech أيضاً وهو يرفع آخر ما سجّله الفني عليه.
+ */
+function isTechView(role: Role, view: unknown): boolean {
+  if (role === 'technician' && view !== 'tech') throw new HttpError(409, 'يوجد تحديث للتطبيق: أغلقه وافتحه من جديد لتكمل المزامنة.');
+  return view === 'tech';
+}
+
+function outRecord(r: RecordRow, tech = false) {
+  const data = r.deleted || !r.data ? null : safeParse(r.data);
   return {
     collection: r.collection,
     id: r.id,
     version: r.version,
     deleted: !!r.deleted,
-    data: r.deleted || !r.data ? null : safeParse(r.data),
+    data: tech ? redact(r.collection, data) : data,
   };
 }
 
@@ -592,7 +603,9 @@ async function getMeta(db: D1Database) {
   return { version: Number(m.version || 0), epoch: m.epoch || '' };
 }
 
-async function handlePull(url: URL, db: D1Database, role: Role) {
+async function handlePull(url: URL, db: D1Database, user: UserRow) {
+  const tech = isTechView(user.role, url.searchParams.get('view'));
+  const role: Role = tech ? 'technician' : user.role;
   const since = Math.max(0, Number(url.searchParams.get('since') || 0) || 0);
   const meta = await getMeta(db);
   const { results } = await db
@@ -604,7 +617,7 @@ async function handlePull(url: URL, db: D1Database, role: Role) {
   const visible = results.filter(r => !HIDDEN_FROM[r.collection]?.includes(role) && (r.deleted || !r.data || safeParse(r.data) !== null));
   return json({
     epoch: meta.epoch,
-    records: visible.map(outRecord),
+    records: visible.map(r => outRecord(r, tech)),
     // ما يحق لهذا الدور رؤيته: جهاز كان لا يرى إحداها يسحبها كاملة مرة واحدة
     cols: COLLECTION_NAMES.filter(c => !HIDDEN_FROM[c]?.includes(role)),
     cursor,
@@ -712,6 +725,15 @@ function loadPromotions(db: D1Database): Promise<Promotion[]> {
   return p;
 }
 
+async function loadPriceBook(db: D1Database): Promise<PriceBook> {
+  const { results } = await db.prepare(`SELECT data FROM records WHERE collection = 'providers' AND deleted = 0`).all<{ data: string }>();
+  return { providers: results.map(r => safeParse(r.data)).filter(Boolean) as any[], promotions: await loadPromotions(db) };
+}
+
+async function receiptsTotal(db: D1Database, subscriberId: string): Promise<number> {
+  return (await db.prepare(PAID_SINCE_SQL).bind(0, subscriberId).first<{ total: number }>())?.total || 0;
+}
+
 async function newCustomerViolation(db: D1Database, next: any): Promise<string | null> {
   const promo = (await loadPromotions(db)).find(p => p.id === next.cyclePromotionId);
   const ok = !!promo && verifyNewCustomerDiscount(promo, {
@@ -779,7 +801,8 @@ async function handleAudit(url: URL, db: D1Database) {
 }
 
 async function handlePush(req: Request, db: D1Database, user: UserRow) {
-  const body = await readJson<{ changes?: IncomingChange[] }>(req);
+  const body = await readJson<{ changes?: IncomingChange[]; view?: string }>(req);
+  const tech = isTechView(user.role, body.view);
   const changes = Array.isArray(body.changes) ? body.changes : [];
   if (changes.length > MAX_CHANGES_PER_PUSH) throw new HttpError(400, `الحد الأقصى ${MAX_CHANGES_PER_PUSH} تغييراً في الطلب الواحد.`);
 
@@ -805,6 +828,9 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
   const results: any[] = [];
   const accepted: { change: IncomingChange; isNew: boolean }[] = [];
   const batchPayments = new Map<string, number>();
+  const firstReceipts = new Set<IncomingChange>();
+  let book: Promise<PriceBook> | null = null;
+  const priceBook = () => (book ||= loadPriceBook(db));
   for (const c of changes) {
     const cur = existing.get(`${c.collection}\u0000${c.id}`);
     const live = !!cur && !cur.deleted;
@@ -820,11 +846,32 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
       const stored = safeParse(cur!.data || '') as { maintenance?: any[] } | null;
       const merged = stored && mergeMaintenanceDone(stored, c.data, user.name, baghdadDate());
       if (!merged) {
-        results.push({ collection: c.collection, id: c.id, status: 'ok', version: cur!.version, deleted: false, data: stored });
+        results.push({ collection: c.collection, id: c.id, status: 'ok', version: cur!.version, deleted: false, data: tech ? redact(c.collection, stored) : stored });
         continue;
       }
       c.data = merged;
       maintenanceOnly = true;
+    }
+    // نسخة بلا مبالغ (الفني، أو سجل ينقصه السعر): المبالغ والمدة تبقى كما هي على الخادم مهما أُرسل
+    let receipt: IncomingChange | null = null;
+    const noPrices = tech || (c.collection === 'subscribers' && !c.deleted && c.data?.salePrice === undefined);
+    if (noPrices && !c.deleted && live) {
+      const stored = safeParse(cur!.data || '');
+      if (stored) {
+        const kept = keepProtected(c.collection, stored, c.data);
+        c.data = c.collection === 'subscribers' && planChanged(stored, kept) ? repriceForPlan(stored, kept, await priceBook()) : kept;
+      }
+    } else if (noPrices && !c.deleted && c.collection === 'subscribers') {
+      const today = baghdadDate();
+      const { promotions } = await priceBook();
+      const { sub, cash } = priceNewSubscriber({ ...c.data, id: c.id }, await priceBook(), batchPayments.get(c.id) || await receiptsTotal(db, c.id), today);
+      c.data = sub;
+      if (cash > 0) {
+        const data = firstReceipt(sub, cash, user.name, today, promotions);
+        receipt = { collection: 'payments', id: data.id, data };
+      }
+    } else if (noPrices && !c.deleted && c.collection === 'devices') {
+      c.data = redact('devices', c.data);
     }
     let debtViolation = live && !c.deleted && c.collection === 'subscribers' && user.role !== 'admin'
       ? reducesDebtWithoutPayment(cur!.data, c.data)
@@ -839,17 +886,22 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
     if (!debtViolation && !live && !c.deleted && c.collection === 'subscribers' && user.role !== 'admin' && (Number(c.data?.cycleDiscount) || 0) > 0) {
       debtViolation = await newCustomerViolation(db, c.data);
     }
+    // الفني لا يستلم دفعات: فقط الدفعة الأولى التي كانت نسخة قديمة من التطبيق تسجلها مع المشترك الجديد
+    if (user.role === 'technician' && c.collection === 'payments' && !c.deleted && c.data?.paymentType !== 'initial') {
+      debtViolation = 'تسجيل الدفعات مخصص للمكتب.';
+    }
     if ((!allowed.includes(user.role) && !maintenanceOnly) || debtViolation) {
       results.push({
         collection: c.collection,
         id: c.id,
         status: 'rejected',
         reason: debtViolation || 'لا تملك صلاحية هذه العملية.',
-        current: cur ? outRecord(cur) : null,
+        current: cur && !(tech && HIDDEN_FROM[c.collection]?.includes('technician')) ? outRecord(cur, tech) : null,
       });
       continue;
     }
     accepted.push({ change: c, isNew: !live });
+    if (receipt) { accepted.push({ change: receipt, isNew: true }); firstReceipts.add(receipt); }
     // وصولات جديدة في نفس الطلب تغطي زيادة "المدفوع" للمشترك
     if (c.collection === 'payments' && !c.deleted && !live && c.data?.subscriberId) {
       const sid = String(c.data.subscriberId);
@@ -903,13 +955,14 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
     // دفعة واحدة = معاملة واحدة، فلا تتداخل أرقام النسخ بين طلبين متزامنين
     const out = await db.batch<{ version: number }>(stmts);
     accepted.forEach(({ change }, k) => {
+      if (firstReceipts.has(change)) return; // أنشأه الخادم: يصل للمكتب بالسحب
       results.push({
         collection: change.collection,
         id: change.id,
         status: 'ok',
         version: out[k + 1].results[0]?.version,
         deleted: !!change.deleted,
-        data: change.deleted ? null : change.data,
+        data: change.deleted ? null : tech ? redact(change.collection, change.data) : change.data,
       });
     });
   }
@@ -1037,7 +1090,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (text === null) throw new HttpError(404, 'النسخة غير موجودة.');
     return new Response(text, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
   }
-  if (path === '/api/sync' && method === 'GET') return handlePull(url, db, user.role);
+  if (path === '/api/sync' && method === 'GET') return handlePull(url, db, user);
   if (path === '/api/sync' && method === 'POST') return handlePush(req, db, user);
   if (path === '/api/ai/chat' && method === 'POST') return handleAdvisorChat(req, env, user);
   if (path === '/api/ai/status' && method === 'GET') return json(advisorStatus(env));

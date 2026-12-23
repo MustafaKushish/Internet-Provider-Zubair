@@ -40,6 +40,9 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
   prefill,
 }) => {
   useEscapeKey(onClose, isOpen);
+  const isTech = currentUser?.role === 'technician';
+  // الفني لا يجدد: مدة الاشتراك ثابتة، والمشترك الجديد شهر واحد
+  const [cashReceived, setCashReceived] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [username, setUsername] = useState('');
@@ -123,6 +126,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       setSwitched(false);
       setSwitchedFrom('');
       setApplyOffer(true);
+      setCashReceived(false);
       setLoc(null);
       if (prefill) {
         if (prefill.name) setName(prefill.name);
@@ -223,6 +227,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       lat: loc?.lat,
       lng: loc?.lng,
       lastPaymentDate: paidAmount > 0 ? (subscriberToEdit?.lastPaymentDate || startDate) : undefined,
+      ...(isTech && !subscriberToEdit && cashReceived ? { cashReceived: true } : {}),
       referredBy: referrer?.id,
       switchedFrom: switched ? (switchedFrom.trim() || 'شبكة أخرى') : undefined,
       ...(offer && discount > 0 ? { cycleDiscount: discount, cyclePromotionId: offer.promo.id } : {}),
@@ -458,6 +463,16 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
               )}
             </div>
 
+            {isTech && !subscriberToEdit && (
+              <label className="mt-3 pt-3 border-t border-slate-700/60 flex items-start gap-3 cursor-pointer text-sm">
+                <input type="checkbox" checked={cashReceived} onChange={e => setCashReceived(e.target.checked)} className="mt-1 h-5 w-5 accent-cyan-500" />
+                <span>
+                  <span className="font-bold text-slate-100">استلمت مبلغ الاشتراك نقداً من المشترك</span>
+                  <span className="block text-slate-400 text-xs mt-0.5">يُسجَّل وصل باسمك وتسلّم المبلغ للمكتب. إن لم تستلمه اترك المربع فارغاً، والمكتب يسجل الدفع لاحقاً.</span>
+                </span>
+              </label>
+            )}
+
             {/* Profit & Margin Indicator - Hidden for Technician */}
             {currentUser?.role !== 'technician' && (
               <div className="mt-3 pt-3 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -526,15 +541,16 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  onChange={(e) => { setStartDate(e.target.value); if (isTech && e.target.value) setExpiryDate(addMonthsToDateStr(e.target.value, 1)); }}
+                  disabled={isTech && !!subscriberToEdit}
+                  className="disabled:opacity-60 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-semibold text-slate-300">تاريخ انتهاء الاشتراك</label>
-                  <div className="flex gap-1 text-[10px]">
+                  <div className={`gap-1 text-[10px] ${isTech ? 'hidden' : 'flex'}`}>
                     <button
                       type="button"
                       onClick={() => addMonthsToExpiry(1)}
@@ -555,7 +571,9 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-amber-300 font-semibold focus:outline-none focus:border-cyan-500"
+                  disabled={isTech}
+                  title={isTech ? 'التجديد وتغيير المدة للمكتب' : undefined}
+                  className="disabled:opacity-60 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-amber-300 font-semibold focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
