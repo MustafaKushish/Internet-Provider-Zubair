@@ -16,7 +16,7 @@ let diskFull = false;
 const backend: LocalBackend = {
   load: async () => structuredClone([...disk]) as [string, unknown][],
   write: async pick => {
-    const entries = structuredClone(pick(true));
+    const entries = structuredClone(pick());
     if (diskFull) throw new Error('QuotaExceededError');
     entries.forEach(([k, v]) => disk.set(k, v));
   },
@@ -63,11 +63,12 @@ async function open() {
     get: () => local[c],
     set: (u: (p: Item[]) => Item[]) => { local[c] = u(local[c]); writeLocal(LOCAL_KEYS[c], local[c]); },
   }])) as Record<CollectionName, CollectionAdapter>;
-  const engine = new SyncEngine(() => adapters, s => statuses.push(s), () => {}, m => rejected.push(...m), n => recovered.push(n));
+  let authErrors = 0;
+  const engine = new SyncEngine(() => adapters, s => statuses.push(s), () => { authErrors++; }, m => rejected.push(...m), n => recovered.push(n));
   engine.trackDeletes();
   const edit = (c: CollectionName, items: Item[]) => { local[c] = items; writeLocal(LOCAL_KEYS[c], items); engine.trackDeletes(); };
   const sync = async () => { await engine.sync(); await flushLocal(); };
-  return { local, rejected, recovered, engine, edit, sync, last: () => statuses[statuses.length - 1] };
+  return { get authErrors() { return authErrors; }, local, rejected, recovered, engine, edit, sync, last: () => statuses[statuses.length - 1] };
 }
 const settle = () => new Promise(r => setTimeout(r));
 
@@ -103,6 +104,19 @@ describe('SyncEngine push', () => {
     await t.sync();
     expect(s.get('subscribers/s1')!.paidAmount).toBe(30000);
     expect(t.last()).toMatchObject({ phase: 'synced', pending: 0 });
+  });
+});
+
+describe('SyncEngine in a replaced window', () => {
+  it('sends nothing more and does not log out', async () => {
+    const s = makeServer(), t = await open();
+    t.edit('towers', Array.from({ length: 45 }, (_, i) => ({ id: `w${i}` })));
+    const run = t.engine.sync();
+    t.engine.stop(); // taken over while the first request is on its way
+    await run;
+    await t.engine.sync();
+    expect(s.pushes).toEqual([]);
+    expect(t.authErrors).toBe(0);
   });
 });
 

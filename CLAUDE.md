@@ -86,7 +86,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - `src/utils/localDb.ts` — device storage: all synced collections + sync state live in IndexedDB (`kashish`/`kv`, one value per key), read from
   an in-memory cache loaded by `initLocalDb` in `main.tsx` before the app renders. Everything changed in one tick goes out in **one transaction**
   (`writeLocal`, `tx.commit()` right away), so the sync state is never ahead of the data; keep it that way (never save one without the other, no
-  debounce). Another window wrote last → all keys are rewritten together. Failed save = keys stay dirty, retry, `StorageWarning` banner. Old
+  debounce). Only one window per device is active (`utils/oneWindow.ts`, Web Lock; `OtherWindow` screen with «استخدمه هنا»): a replaced window
+  stops writing (`checkWindow` before every write) and syncing (`engine.stop`), and never logs out the shared session. Failed save = keys stay dirty, retry, `StorageWarning` banner. Old
   localStorage data moves once, all or nothing (`verify` = check everything with the server once if it was nearly full). New synced collection: add
   its key to `LOCAL_KEYS` and `save` to its `useCloudSync` source. Small device prefs, token and active user stay in localStorage. Preview mode
   stays on localStorage completely (so seeding it works).

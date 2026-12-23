@@ -63,6 +63,7 @@ export function useCloudSync(options: {
     );
   }
   const engine = engineRef.current;
+  useEffect(() => () => engine.stop(), [engine]);
 
   // تسجيل الحذف لحظة حدوثه (قبل المزامنة)، حتى لا يضيع إن أُغلق التطبيق مباشرة بعده
   const values = Object.values(sources).map(s => s.value);

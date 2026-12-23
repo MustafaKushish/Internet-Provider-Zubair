@@ -238,8 +238,13 @@ export class SyncEngine {
     return changes;
   }
 
+  private stopped = false;
+  /** النافذة لم تعد الفعالة: لا رفع ولا سحب ولا تسجيل خروج بعد الآن */
+  stop() { this.stopped = true; }
+
   /** دورة مزامنة كاملة: رفع ثم سحب. الاستدعاءات المتزامنة تُدمج في دورة واحدة */
   async sync(): Promise<void> {
+    if (this.stopped) return;
     if (this.running) {
       this.again = true;
       return;
@@ -269,6 +274,7 @@ export class SyncEngine {
         this.setStatus({ phase: 'synced', lastSyncAt: Date.now(), pending: 0 });
       }
     } catch (err) {
+      if (this.stopped) return;
       const e = err as ApiError;
       if (e?.status === 401) {
         this.setStatus({ phase: 'error', message: e.message });
@@ -285,12 +291,20 @@ export class SyncEngine {
     }
   }
 
+  /** كل طلبات المزامنة تمر من هنا: بعد التوقف لا يُرسل شيء ولا تُطبَّق نتيجة وصلت متأخرة */
+  private async request<T>(path: string, options?: Parameters<typeof apiRequest>[1]): Promise<T> {
+    if (this.stopped) throw new Error('stopped');
+    const res = await apiRequest<T>(path, options);
+    if (this.stopped) throw new Error('stopped');
+    return res;
+  }
+
   private async fetchAll(since: number): Promise<{ epoch: string; records: ServerRecord[]; cursor: number }> {
     const all: ServerRecord[] = [];
     let cursor = since;
     let epoch = '';
     for (;;) {
-      const res = await apiRequest<{ epoch: string; records: ServerRecord[]; cursor: number; hasMore: boolean }>(
+      const res = await this.request<{ epoch: string; records: ServerRecord[]; cursor: number; hasMore: boolean }>(
         `/api/sync?since=${cursor}`,
       );
       epoch = res.epoch;
@@ -403,7 +417,7 @@ export class SyncEngine {
       const sent = new Map(chunk.map(ch => [`${ch.collection}\u0000${ch.id}`, ch.data ? canonical(ch.collection, ch.data) : null]));
       let results: PushResult[];
       try {
-        ({ results } = await apiRequest<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk } }));
+        ({ results } = await this.request<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk } }));
       } catch (err) {
         const e = err as ApiError;
         if (e?.offline || e?.status === 401 || !(e?.status >= 500)) throw err;
