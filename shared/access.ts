@@ -70,6 +70,7 @@ export const COLLECTION_RULES: Record<Collection, { create: Role[]; update: Role
 
 /** مجموعات مالية لا تُرسل لهذه الأدوار عند السحب */
 export const HIDDEN_FROM: Partial<Record<Collection, Role[]>> = {
+  payments: ['technician'],
   expenses: ['technician'],
   cashCloses: ['technician'],
   payClaims: ['technician'],

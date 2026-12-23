@@ -107,6 +107,9 @@ import { DataHealthPanel } from './components/DataHealthPanel';
 import { backupReminder, backupSnoozedUntil, daysAgoAr, snoozeBackupReminder } from './utils/backup';
 import { authApi, usersApi, getToken, setToken, setRemembered, isRemembered, ApiError, PREVIEW_MODE, apiRequest } from './sync/api';
 import { setPortalSigs } from './utils/portal';
+import { clearNotices } from './utils/notificationCenter';
+import { keepProtected, redact } from '../shared/techView';
+import { FullDataWait } from './components/FullDataWait';
 import { refreshPush } from './utils/push';
 import { useCloudSync } from './sync/useCloudSync';
 
@@ -360,7 +363,8 @@ export default function App() {
   // ---------- المزامنة مع الخادم ----------
   const settingsAsList = useMemo(() => [{ ...settings, id: 'main' }], [settings]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const { status: syncStatus, syncNow } = useCloudSync({
+  const { status: syncStatus, syncNow, waitingForFullData } = useCloudSync({
+    role: currentUser.role,
     enabled: !PREVIEW_MODE && !isLocked && !currentUser.mustChangePassword,
     sources: {
       subscribers: {
@@ -395,6 +399,13 @@ export default function App() {
       },
     },
     onAuthError: () => lockApp('session_expired'),
+    onViewChanged: view => {
+      if (view !== 'tech') return;
+      // جهاز كان للمكتب: ما بقي عليه خارج البيانات وفيه مبالغ يُمسح أيضاً
+      clearNotices();
+      setPortalSigs({});
+      try { localStorage.removeItem('sas_plus_advisor_chat_v1'); sessionStorage.removeItem('sas_undo_stack_v1'); } catch { /* التخزين غير متاح */ }
+    },
     onRecovered: n => setSyncNotice(`استُعيدت بيانات كانت ناقصة على هذا الجهاز (${n} سجل). لم يُحذف شيء من الخادم.`),
     onRejected: msgs => setSyncNotice(`تم إلغاء تغيير لم يقبله الخادم: ${msgs.join(' ')}`),
   });
@@ -577,7 +588,8 @@ export default function App() {
       const { paidAmount: _ignoredPaid, ...rest } = subData;
       setSubscribers(prev => prev.map(s => {
         if (s.id === subData.id) {
-          return refreshSubscriberStatus({ ...s, ...(rest as Subscriber), paidAmount: s.paidAmount }, warn);
+          const next = { ...s, ...(rest as Subscriber), paidAmount: s.paidAmount };
+          return refreshSubscriberStatus(canSeeMoney(currentUser.role) ? next : keepProtected('subscribers', s, next), warn);
         }
         return s;
       }));
@@ -617,6 +629,12 @@ export default function App() {
         ...(subData.cycleDiscount && subData.cycleDiscount > 0 && subData.cyclePromotionId
           ? { cycleDiscount: subData.cycleDiscount, cyclePromotionId: subData.cyclePromotionId, renewedOn: today } : {}),
       };
+      // الفني: بلا سعر ولا وصل على جهازه، الخادم يضيف سعر الباقة (والوصل إن استلم المبلغ)
+      if (!canSeeMoney(currentUser.role)) {
+        const own = { ...redact('subscribers', draft), ...(subData.cashReceived ? { cashReceived: true } : {}) };
+        setSubscribers(prev => [refreshSubscriberStatus(own, warn), ...prev]);
+        return;
+      }
       const newSub = refreshSubscriberStatus(draft, warn);
       setSubscribers(prev => [newSub, ...prev]);
 
@@ -992,6 +1010,7 @@ export default function App() {
 
   // Handlers: Excel Import
   const handleImportComplete = (importedRows: Partial<Subscriber>[], replaceAll: boolean) => {
+    if (!canSeeMoney(currentUser.role)) return;
     beginUndo(replaceAll ? 'استيراد إكسل (استبدال الكل)' : `استيراد ${importedRows.length} مشترك من إكسل`);
     // Auto-discover and register any new providers found in the imported Excel file
     const existingProviderNames = new Set(providers.map(p => p.name.trim().toLowerCase()));
@@ -1156,6 +1175,10 @@ export default function App() {
         onLogout={handleLogout}
       />
     );
+  }
+
+  if (waitingForFullData) {
+    return <FullDataWait status={syncStatus} onRetry={() => { void syncNow(); }} onLogout={handleLogout} />;
   }
 
   const claimsCard = <PayClaimsCard items={waitingClaims} payments={payments} currency={settings.currency} onReceived={(c, sub) => { void handleClaimReceived(c, sub); }} onClose={(c, st) => { void handleClaimClose(c, st); }} />;
@@ -1383,9 +1406,7 @@ export default function App() {
               setSubscriberToEdit(null);
               setIsSubscriberModalOpen(true);
             }}
-            onOpenImportModal={() => {
-              setIsImportModalOpen(true);
-            }}
+            onOpenImportModal={canSeeMoney(currentUser.role) ? () => setIsImportModalOpen(true) : undefined}
             onOpenManageProviders={() => {
               setProviderToEdit(null);
               setIsProviderModalOpen(true);

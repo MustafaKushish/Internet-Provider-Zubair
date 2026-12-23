@@ -200,6 +200,7 @@ export function getPaymentCost(p: PaymentRecord, subscribers: Subscriber[]): num
 
 // Format Iraqi currency (e.g. 35,000 د.ع)
 export function formatCurrency(amount: number, currency: 'IQD' | 'USD' = 'IQD'): string {
+  amount = Number(amount) || 0; // على جهاز الفني لا توجد أسعار
   if (currency === 'USD') {
     return `$${amount.toLocaleString('en-US')}`;
   }

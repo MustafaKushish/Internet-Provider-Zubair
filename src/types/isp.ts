@@ -48,6 +48,7 @@ export interface Subscriber {
   currentCycleId?: string; // معرّف الدورة الحالية لربط الوصولات بها
   debtLog?: DebtAdjustment[]; // سجل تعديلات/إعفاءات الدين اليدوية (للمدير فقط)
   installmentPlan?: InstallmentPlan; // خطة تقسيط الدين القديم (ينشئها المدير فقط)
+  cashReceived?: boolean;  // الفني استلم الدفعة الأولى نقداً (للرفع فقط: الخادم يحوّلها إلى وصل)
   source?: 'import';       // أُضيف من ملف إكسل (لا يُحسب كمشترك جديد في التقارير)
   lat?: number;            // موقع المشترك (للخريطة والملاحة)
   lng?: number;
