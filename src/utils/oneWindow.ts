@@ -32,7 +32,10 @@ export function waitForWindow(start: () => void, busy: () => void): void {
 }
 
 /** «استخدمه هنا»: تتوقف النافذة الأخرى فوراً */
+let taking = false;
 export function takeWindow(start: () => void): void {
+  if (taking) return; // نقرة مزدوجة: لا نأخذ القفل من أنفسنا
+  taking = true;
   if (!navigator.locks) { start(); return; }
   queued?.abort();
   queued = null;

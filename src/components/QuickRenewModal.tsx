@@ -254,6 +254,10 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
               <p className="mt-1 text-xs text-rose-400 font-semibold bg-rose-950/40 p-2 rounded border border-rose-900/60">
                 ⚠️ سيتم تسجيل متبقي بذمة المشترك كدين: {remainingDebt.toLocaleString()} د.ع
               </p>
+            ) : amountPaid > expectedTotal ? (
+              <p role="alert" className="mt-1 text-sm text-amber-200 font-semibold">
+                المبلغ أكثر من المستحق بـ {(amountPaid - expectedTotal).toLocaleString()} د.ع، والزائد لا يُحسب للتجديد القادم. اختر مدة أطول أو راجع المبلغ.
+              </p>
             ) : (
               <p className="mt-1 text-xs text-emerald-400 font-semibold flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
