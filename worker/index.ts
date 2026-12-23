@@ -7,6 +7,7 @@
  *   لكل منها رقم نسخة متصاعد، والأجهزة تسحب ما تغيّر منذ آخر رقم رأته
  */
 
+import { fixSequenceNumbers, PAID_SINCE_SQL, RECEIPT_INDEXES } from './sequence';
 import { appendError, isTransientError, safePath, type ServerErrorEntry } from '../shared/serverErrors';
 import { handleAdvisorChat, advisorStatus } from './advisor';
 import { BACKUP_SCHEMA, createBackup, listBackups, readBackup } from './backup';
@@ -103,10 +104,31 @@ const SCHEMA = [
   )`,
 ];
 
+/** بصمة المخطط: تتغير وحدها مع أي تعديل في SCHEMA أو الفهارس */
+const SCHEMA_TAG = (() => {
+  let h = 5381;
+  for (const ch of [...SCHEMA, ...RECEIPT_INDEXES].join(';')) h = (Math.imul(h, 33) ^ ch.charCodeAt(0)) >>> 0;
+  return h.toString(36);
+})();
+
+/** استعلام واحد عادةً؛ إنشاء الجداول والفهارس فقط عند أول تشغيل أو بعد تغيير المخطط (حد 50 استعلاماً لكل طلب) */
+async function prepareSchema(db: D1Database): Promise<void> {
+  const tag = await db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).first<{ value: string }>().catch(() => null);
+  if (tag?.value === SCHEMA_TAG) return;
+  await db.batch(SCHEMA.map(s => db.prepare(s)));
+  try {
+    // الفهارس للسرعة فقط: فشلها لا يوقف المنظومة، وتُعاد المحاولة مع أول تشغيل قادم
+    await db.batch([
+      ...RECEIPT_INDEXES.map(s => db.prepare(s)),
+      db.prepare(`INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(SCHEMA_TAG),
+    ]);
+  } catch (e) { console.error('receipt indexes', e); }
+}
+
 let schemaReady: Promise<void> | null = null;
 function ensureSchema(db: D1Database): Promise<void> {
   if (!schemaReady) {
-    schemaReady = db.batch(SCHEMA.map(s => db.prepare(s))).then(() => undefined);
+    schemaReady = prepareSchema(db);
     schemaReady.catch(() => { schemaReady = null; });
   }
   return schemaReady;
@@ -575,44 +597,6 @@ interface IncomingChange {
   data?: any;
 }
 
-/** يمنع تكرار أرقام الوصولات والتذاكر عندما تنشئ أجهزة مختلفة وصولاً في نفس الوقت */
-async function fixSequenceNumbers(db: D1Database, accepted: { change: IncomingChange; isNew: boolean }[]) {
-  const specs = [
-    { collection: 'payments', field: 'receiptNumber', re: /^(REC-\d{4}-)(\d+)$/, pad: 5 },
-    { collection: 'tickets', field: 'ticketNumber', re: /^(TKT-\d{2}-)(\d+)$/, pad: 4 },
-  ] as const;
-  for (const spec of specs) {
-    const fresh = accepted.filter(a => a.isNew && !a.change.deleted && a.change.collection === spec.collection);
-    if (!fresh.length) continue;
-    const { results } = await db
-      .prepare(`SELECT id, json_extract(data, '$.${spec.field}') AS num FROM records
-                WHERE collection = ? AND deleted = 0 AND json_extract(data, '$.${spec.field}') IS NOT NULL`)
-      .bind(spec.collection)
-      .all<{ id: string; num: string }>();
-    const used = new Map<string, string>(results.map(r => [r.num, r.id]));
-    const maxByPrefix = new Map<string, number>();
-    for (const num of used.keys()) {
-      const m = spec.re.exec(num);
-      if (m) maxByPrefix.set(m[1], Math.max(maxByPrefix.get(m[1]) || 0, parseInt(m[2], 10)));
-    }
-    for (const a of fresh) {
-      const num = String(a.change.data?.[spec.field] || '');
-      const m = spec.re.exec(num);
-      const owner = used.get(num);
-      if (m && owner && owner !== a.change.id) {
-        const next = (maxByPrefix.get(m[1]) || 0) + 1;
-        const renamed = `${m[1]}${String(next).padStart(spec.pad, '0')}`;
-        a.change.data = { ...a.change.data, [spec.field]: renamed };
-        maxByPrefix.set(m[1], next);
-        used.set(renamed, a.change.id);
-      } else if (m) {
-        maxByPrefix.set(m[1], Math.max(maxByPrefix.get(m[1]) || 0, parseInt(m[2], 10)));
-        used.set(num, a.change.id);
-      }
-    }
-  }
-}
-
 /**
  * زيادة "المبلغ المدفوع" لغير المدير مقبولة فقط بقدر الوصولات التي سُجلت بعد آخر تحديث للمشترك
  * (في قاعدة البيانات أو في نفس الطلب)، حتى لا يُمسح دين بدون وصل.
@@ -629,9 +613,7 @@ async function paidIncreaseNotCovered(
   const increase = (Number(next?.paidAmount) || 0) - (Number(prev.paidAmount) || 0);
   if (increase <= 0) return null;
   const row = await db
-    .prepare(`SELECT COALESCE(SUM(CAST(json_extract(data, '$.amount') AS INTEGER)), 0) AS total FROM records
-              WHERE collection = 'payments' AND deleted = 0 AND version > ?
-                AND json_extract(data, '$.subscriberId') = ?`)
+    .prepare(PAID_SINCE_SQL)
     .bind(cur.version, cur.id)
     .first<{ total: number }>();
   const covered = (row?.total || 0) + (batchPayments.get(cur.id) || 0);

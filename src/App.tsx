@@ -94,6 +94,7 @@ import { ProviderModal } from './components/ProviderModal';
 import { TowerModal } from './components/TowerModal';
 import { ForcePasswordChange } from './components/ForcePasswordChange';
 import { SyncStatusBadge } from './components/SyncStatusBadge';
+import { StorageWarning } from './components/StorageWarning';
 import { QuickSearch } from './components/QuickSearch';
 import { SubscriberProfile } from './components/SubscriberProfile';
 import { DataHealthPanel } from './components/DataHealthPanel';
@@ -333,41 +334,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---------- المزامنة مع الخادم ----------
-  const settingsAsList = useMemo(() => [{ ...settings, id: 'main' }], [settings]);
-  const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const { status: syncStatus, syncNow } = useCloudSync({
-    enabled: !PREVIEW_MODE && !isLocked && !currentUser.mustChangePassword,
-    sources: {
-      subscribers: {
-        value: subscribers,
-        set: setSubscribers,
-        fromServer: (d: any) => refreshSubscriberStatus(d as Subscriber, settings.warningDaysBeforeExpiry),
-      },
-      payments: { value: payments, set: setPayments },
-      tickets: { value: tickets, set: setTickets },
-      providers: { value: providers, set: setProviders },
-      towers: { value: towerPoints, set: setTowerPoints },
-      expenses: { value: expenses, set: setExpenses },
-      devices: { value: devices, set: setDevices },
-      leads: { value: leads, set: setLeads },
-      cashCloses: { value: cashCloses, set: setCashCloses },
-      settings: {
-        value: settingsAsList,
-        set: (updater: any) => setSettings(prev => {
-          const list = typeof updater === 'function' ? updater([{ ...prev, id: 'main' }]) : updater;
-          const main = list.find((x: any) => x.id === 'main');
-          if (!main) return prev;
-          const { id: _id, ...rest } = main;
-          return { ...INITIAL_SETTINGS, ...rest };
-        }),
-      },
-    },
-    onAuthError: () => lockApp('session_expired'),
-    onRejected: msgs => setSyncNotice(`تم إلغاء تغيير لم يقبله الخادم: ${msgs.join(' ')}`),
-  });
-
-  // حفظ كل البيانات على الجهاز عند كل تغيير
+  // حفظ كل البيانات على الجهاز عند كل تغيير (قبل المزامنة: ما تستعيده المزامنة يُكتب بعدها)
   usePersist(subscribers, saveSubscribers);
   usePersist(payments, savePayments);
   usePersist(tickets, saveTickets);
@@ -379,6 +346,47 @@ export default function App() {
   usePersist(devices, saveDevices);
   usePersist(leads, saveLeads);
   usePersist(cashCloses, saveCashCloses);
+
+  // ---------- المزامنة مع الخادم ----------
+  const settingsAsList = useMemo(() => [{ ...settings, id: 'main' }], [settings]);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const { status: syncStatus, syncNow } = useCloudSync({
+    enabled: !PREVIEW_MODE && !isLocked && !currentUser.mustChangePassword,
+    sources: {
+      subscribers: {
+        value: subscribers,
+        set: setSubscribers,
+        save: saveSubscribers,
+        fromServer: (d: any) => refreshSubscriberStatus(d as Subscriber, settings.warningDaysBeforeExpiry),
+      },
+      payments: { value: payments, set: setPayments, save: savePayments },
+      tickets: { value: tickets, set: setTickets, save: saveTickets },
+      providers: { value: providers, set: setProviders, save: saveProviders },
+      towers: { value: towerPoints, set: setTowerPoints, save: saveTowers },
+      expenses: { value: expenses, set: setExpenses, save: saveExpenses },
+      devices: { value: devices, set: setDevices, save: saveDevices },
+      leads: { value: leads, set: setLeads, save: saveLeads },
+      cashCloses: { value: cashCloses, set: setCashCloses, save: saveCashCloses },
+      settings: {
+        value: settingsAsList,
+        save: ([main]: any[]) => {
+          if (!main) return;
+          const { id: _id, ...rest } = main;
+          saveSettings({ ...INITIAL_SETTINGS, ...rest });
+        },
+        set: (updater: any) => setSettings(prev => {
+          const list = typeof updater === 'function' ? updater([{ ...prev, id: 'main' }]) : updater;
+          const main = list.find((x: any) => x.id === 'main');
+          if (!main) return prev;
+          const { id: _id, ...rest } = main;
+          return { ...INITIAL_SETTINGS, ...rest };
+        }),
+      },
+    },
+    onAuthError: () => lockApp('session_expired'),
+    onRecovered: n => setSyncNotice(`استُعيدت بيانات كانت ناقصة على هذا الجهاز (${n} سجل). لم يُحذف شيء من الخادم.`),
+    onRejected: msgs => setSyncNotice(`تم إلغاء تغيير لم يقبله الخادم: ${msgs.join(' ')}`),
+  });
 
   // إعادة حساب الحالات عند تغيير أيام التنبيه، ومرة كل ساعة (لتحديث الحالات بعد منتصف الليل)
   useEffect(() => {
@@ -1208,6 +1216,7 @@ export default function App() {
             </span>
           </div>
         )}
+        <StorageWarning />
         {simpleMode ? (
           <div key="simple" className="view-enter">
             <SimpleHomeView

@@ -83,9 +83,21 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - `src/components/ui/` — `Dialogs.tsx` (`appConfirm`, `notify` instead of confirm/alert), `overlayExit.ts`, `CountUp`, `ViewLoader`,
   `BackButton` ("رجوع" in every dialog header), `backStack.ts` + `useEscapeKey` (Escape / phone back closes the top dialog;
   back with no dialog goes to the previous tab).
-- `src/utils/storage.ts` — localStorage load/save, money math (`getAmountDue`, `getRemainingDebt`), formatting, WhatsApp, Excel.
+- `src/utils/localDb.ts` — device storage: all synced collections + sync state live in IndexedDB (`kashish`/`kv`, one value per key), read from
+  an in-memory cache loaded by `initLocalDb` in `main.tsx` before the app renders. Everything changed in one tick goes out in **one transaction**
+  (`writeLocal`, `tx.commit()` right away), so the sync state is never ahead of the data; keep it that way (never save one without the other, no
+  debounce). Another window wrote last → all keys are rewritten together. Failed save = keys stay dirty, retry, `StorageWarning` banner. Old
+  localStorage data moves once, all or nothing (`verify` = check everything with the server once if it was nearly full). New synced collection: add
+  its key to `LOCAL_KEYS` and `save` to its `useCloudSync` source. Small device prefs, token and active user stay in localStorage. Preview mode
+  stays on localStorage completely (so seeding it works).
+- `src/utils/storage.ts` — load/save of the collections (on `localDb`), money math (`getAmountDue`, `getRemainingDebt`), formatting, WhatsApp, Excel.
 - `src/utils/debt.ts` (months-based debt), `installments.ts` (plans), `search.ts` (Arabic-tolerant search), `dates.ts` (local dates, `todayStr`).
-- `src/sync/` — offline-first sync: local data + shadow copy, push diffs / pull by cursor to `/api/sync`.
+- `src/sync/` — offline-first sync: local data + shadow copy, push diffs / pull by cursor to `/api/sync`. Deletes are pushed only when seen
+  happening on this device (`trackDeletes`, stored in `pendingDeletes`); a record missing at app start without that is restored from the shadow
+  (`recover`), never deleted on the server.
+- `worker/sequence.ts` — receipt/ticket numbering and receipt lookups through two partial expression indexes. The query must repeat the index
+  expression and `collection = 'payments'` literally; `worker/__tests__/sequence.test.ts` checks the query plans with `node:sqlite`. The schema is
+  created only when its hash (`SCHEMA_TAG`, meta `schema`) changed, so a normal request costs one query for it (limit 50 per request).
 - `worker/index.ts` — Cloudflare Worker + D1: auth (PBKDF2), roles, sync, audit log. `worker/advisor.ts` — AI advisor. UI = floating button bottom-right `components/AdvisorFab.tsx` (lazy `AdvisorPanel` in `views/AdvisorView.tsx`, chat stays alive when closed; bottom-left is the sync badge; `canUseAdvisor` in `shared/access.ts`). It is no page/tab anymore.
 - Developer credit (advertising), Arabic: «تصميم وتطوير: Code Kontor» → https://codekontor.net in `components/PoweredBy.tsx` (`DEVELOPER`):
   app footer, login/lock screen and a text line at the bottom of the bon. Keep it.
