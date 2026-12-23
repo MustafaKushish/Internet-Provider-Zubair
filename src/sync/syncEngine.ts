@@ -43,6 +43,8 @@ interface PersistedState {
   initialized: boolean;
   /** بيانات نُقلت من تخزين ممتلئ: تُراجع كلها مع الخادم مرة واحدة قبل أي رفع */
   verify?: boolean;
+  /** المجموعات التي سُحبت حتى الآن (حسب دور المستخدم ونسخة التطبيق) */
+  cols?: string[];
   shadow: Record<string, Record<string, string>>;
 }
 
@@ -238,8 +240,13 @@ export class SyncEngine {
     return changes;
   }
 
+  private stopped = false;
+  /** النافذة لم تعد الفعالة: لا رفع ولا سحب ولا تسجيل خروج بعد الآن */
+  stop() { this.stopped = true; }
+
   /** دورة مزامنة كاملة: رفع ثم سحب. الاستدعاءات المتزامنة تُدمج في دورة واحدة */
   async sync(): Promise<void> {
+    if (this.stopped) return;
     if (this.running) {
       this.again = true;
       return;
@@ -269,6 +276,7 @@ export class SyncEngine {
         this.setStatus({ phase: 'synced', lastSyncAt: Date.now(), pending: 0 });
       }
     } catch (err) {
+      if (this.stopped) return;
       const e = err as ApiError;
       if (e?.status === 401) {
         this.setStatus({ phase: 'error', message: e.message });
@@ -285,20 +293,30 @@ export class SyncEngine {
     }
   }
 
-  private async fetchAll(since: number): Promise<{ epoch: string; records: ServerRecord[]; cursor: number }> {
+  /** كل طلبات المزامنة تمر من هنا: بعد التوقف لا يُرسل شيء ولا تُطبَّق نتيجة وصلت متأخرة */
+  private async request<T>(path: string, options?: Parameters<typeof apiRequest>[1]): Promise<T> {
+    if (this.stopped) throw new Error('stopped');
+    const res = await apiRequest<T>(path, options);
+    if (this.stopped) throw new Error('stopped');
+    return res;
+  }
+
+  private async fetchAll(since: number): Promise<{ epoch: string; records: ServerRecord[]; cursor: number; cols?: string[] }> {
     const all: ServerRecord[] = [];
     let cursor = since;
     let epoch = '';
+    let cols: string[] | undefined;
     for (;;) {
-      const res = await apiRequest<{ epoch: string; records: ServerRecord[]; cursor: number; hasMore: boolean }>(
+      const res = await this.request<{ cols?: string[]; epoch: string; records: ServerRecord[]; cursor: number; hasMore: boolean }>(
         `/api/sync?since=${cursor}`,
       );
       epoch = res.epoch;
+      cols = res.cols?.filter(c => (COLLECTIONS as string[]).includes(c));
       all.push(...res.records);
       cursor = res.cursor;
       if (!res.hasMore) break;
     }
-    return { epoch, records: all, cursor };
+    return { epoch, records: all, cursor, cols };
   }
 
   /**
@@ -307,10 +325,10 @@ export class SyncEngine {
    * - الخادم فيه بيانات → تحل محل البيانات المحلية
    */
   private async initialSync() {
-    const { epoch, records, cursor } = await this.fetchAll(0);
+    const { epoch, records, cursor, cols } = await this.fetchAll(0);
     const live = records.filter(r => !r.deleted);
     const adapters = this.adapters();
-    this.state = { epoch, cursor, initialized: true, shadow: {} };
+    this.state = { epoch, cursor, cols, initialized: true, shadow: {} };
 
     if (live.length > 0) {
       // الأحدث أولاً كما تعرضه المنظومة
@@ -335,7 +353,7 @@ export class SyncEngine {
 
   /** verify: يراجع كل سجلات الخادم، وعند تعارض مع نسخة محلية قديمة تُعتمد نسخة الخادم */
   private async pull(verify = false) {
-    const { epoch, records, cursor } = await this.fetchAll(verify ? 0 : this.state.cursor);
+    let { epoch, records, cursor, cols } = await this.fetchAll(verify ? 0 : this.state.cursor);
     if (this.state.epoch && epoch && epoch !== this.state.epoch) {
       // قاعدة البيانات على الخادم أُعيد إنشاؤها: نبدأ من جديد
       this.state = emptyState();
@@ -343,10 +361,15 @@ export class SyncEngine {
       await this.initialSync();
       return;
     }
+    // مجموعة جديدة على هذا الجهاز (تحديث التطبيق أو مستخدم بصلاحية أوسع): المؤشر تجاوز سجلاتها القديمة، فنسحب الكل مرة واحدة
+    const newCols = !!cols?.some(c => !this.state.cols?.includes(c));
+    if (newCols && !verify) ({ epoch, records, cursor, cols } = await this.fetchAll(0));
+    const sameCols = !cols || (!newCols && cols.length === this.state.cols?.length);
     // لا جديد: لا داعي لإعادة كتابة حالة المزامنة كل 15 ثانية
-    if (!verify && !records.length && cursor === this.state.cursor && this.state.epoch) return;
+    if (!verify && sameCols && !records.length && cursor === this.state.cursor && this.state.epoch) return;
     this.applyRemote(records, verify);
     delete this.state.verify;
+    if (cols) this.state.cols = cols;
     this.state.cursor = Math.max(this.state.cursor, cursor);
     this.state.epoch = epoch || this.state.epoch;
     this.save();
@@ -403,7 +426,7 @@ export class SyncEngine {
       const sent = new Map(chunk.map(ch => [`${ch.collection}\u0000${ch.id}`, ch.data ? canonical(ch.collection, ch.data) : null]));
       let results: PushResult[];
       try {
-        ({ results } = await apiRequest<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk } }));
+        ({ results } = await this.request<{ results: PushResult[] }>('/api/sync', { body: { changes: chunk } }));
       } catch (err) {
         const e = err as ApiError;
         if (e?.offline || e?.status === 401 || !(e?.status >= 500)) throw err;

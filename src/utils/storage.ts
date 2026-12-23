@@ -20,7 +20,7 @@ import {
   INITIAL_STAFF_USERS,
   INITIAL_TOWERS
 } from '../data/initialData';
-import { CashClose, Device, Lead, TowerPoint } from '../types/isp';
+import { CashClose, Device, Lead, PayClaim, TowerPoint } from '../types/isp';
 // مكتبة الإكسل كبيرة؛ تُحمَّل فقط عند الاستيراد أو التصدير
 const loadXlsx = () => import('xlsx');
 import { LOCAL_KEYS, readLocal, writeLocalIfChanged } from './localDb';
@@ -128,6 +128,9 @@ export const loadLeads = (): Lead[] => loadList<Lead>(LOCAL_KEYS.leads);
 export const saveLeads = (l: Lead[]) => writeLocalIfChanged(LOCAL_KEYS.leads, l);
 export const loadCashCloses = (): CashClose[] => loadList<CashClose>(LOCAL_KEYS.cashCloses);
 export const saveCashCloses = (l: CashClose[]) => writeLocalIfChanged(LOCAL_KEYS.cashCloses, l);
+
+export const loadPayClaims = (): PayClaim[] => loadList<PayClaim>(LOCAL_KEYS.payClaims);
+export const savePayClaims = (l: PayClaim[]) => writeLocalIfChanged(LOCAL_KEYS.payClaims, l);
 
 // دمج مع القيم الافتراضية حتى لا تنقص حقول أضيفت لاحقاً
 export const loadSettings = (): SystemSettings => ({ ...INITIAL_SETTINGS, ...(readLocal<SystemSettings>(LOCAL_KEYS.settings) || {}) });

@@ -5,6 +5,7 @@
  * - كل البيانات في ذاكرة الصفحة (قراءة فورية) وتُحمَّل مرة واحدة قبل عرض التطبيق (`initLocalDb`)
  * - كل كتابة تذهب فوراً إلى IndexedDB، والبيانات وحالة المزامنة في معاملة واحدة:
  *   إما تُحفظ كلها أو لا شيء، فلا تسبق حالة المزامنة البيانات أبداً
+ * - نافذة واحدة فقط تكتب (`oneWindow.ts`): نافذة أُخذ مكانها لا تكتب شيئاً بعدها
  * - فشل الحفظ لا يمر بصمت: تبقى المفاتيح معلّقة وتُعاد المحاولة ويظهر تنبيه (`StorageWarning`)
  */
 
@@ -18,6 +19,7 @@ export const LOCAL_KEYS = {
   devices: 'sas_plus_devices_kashish_v1',
   leads: 'sas_plus_leads_kashish_v1',
   cashCloses: 'sas_plus_cash_closes_kashish_v1',
+  payClaims: 'sas_plus_pay_claims_kashish_v1',
   settings: 'sas_plus_settings_kashish_v1',
   pendingDeletes: 'sas_plus_pending_deletes_v1',
   // الأخير عمداً: في التخزين البديل (localStorage) لا تُحفظ حالة المزامنة قبل البيانات
@@ -29,8 +31,8 @@ type Entry = [key: string, value: unknown];
 
 export interface LocalBackend {
   load(): Promise<Entry[]>;
-  /** pick(mine): ما يُكتب الآن. mine=false: آخر من كتب نافذة أخرى، فتُكتب كل المفاتيح معاً (لا خلط بين نافذتين) */
-  write(pick: (mine: boolean) => Entry[]): Promise<void>;
+  /** pick(): ما يُكتب الآن، في معاملة واحدة */
+  write(pick: () => Entry[]): Promise<void>;
 }
 
 // ---------- الذاكرة والكتابة ----------
@@ -70,12 +72,43 @@ export function writeLocalIfChanged(key: string, value: unknown): void {
   if (cache.get(key) !== value) writeLocal(key, value);
 }
 
+// ---------- النافذة الفعالة ----------
+/** النافذة التي يحق لها الكتابة (في localStorage لأن قراءته فورية) */
+const OWNER_KEY = 'sas_plus_local_db_owner';
+let windowId: string | null = null;
+let onLost: ((unsaved: boolean) => void) | null = null;
+
+/** هذه النافذة هي الفعالة من الآن. lost: تُستدعى مرة واحدة عندما تأخذ نافذة أخرى مكانها */
+export function claimWindow(lost: (unsaved: boolean) => void): void {
+  windowId ||= Math.random().toString(36).slice(2) + Date.now().toString(36);
+  onLost = lost;
+  try { localStorage.setItem(OWNER_KEY, windowId); } catch { windowId = null; /* ممتلئ أو غير متاح: تُعاد بعد النقل */ }
+}
+
+/** هل ما زالت هذه النافذة هي الفعالة؟ إن لم تكن: توقف الكتابة فوراً وأبلغ */
+export function checkWindow(): boolean {
+  if (!windowId) return true;
+  let owner: string | null = null;
+  try { owner = localStorage.getItem(OWNER_KEY); } catch { /* غير متاح */ }
+  if (!owner || owner === windowId) return true;
+  loseWindow();
+  return false;
+}
+
+export function loseWindow(): void {
+  const cb = onLost;
+  onLost = null;
+  backend = null;
+  clearTimeout(retryTimer);
+  cb?.(dirty.size > 0);
+}
+
 async function writeOnce(): Promise<boolean> {
-  if (!backend) return false;
+  if (!backend || !checkWindow()) return false;
   let taken: string[] = [];
   try {
-    await backend.write(mine => {
-      taken = mine ? [...dirty] : ALL_KEYS.filter(k => cache.has(k));
+    await backend.write(() => {
+      taken = [...dirty];
       dirty.clear();
       return ALL_KEYS.filter(k => taken.includes(k)).map(k => [k, cache.get(k)]);
     });
@@ -97,6 +130,7 @@ export async function flushLocal(now = false): Promise<void> {
   try {
     while (dirty.size) {
       if (await writeOnce() || await writeOnce()) { setHealth('ok'); continue; }
+      if (!backend) break; // نافذة أخرى أصبحت الفعالة
       setHealth('failing');
       retryTimer = setTimeout(() => { void flushLocal(); }, 10_000);
       break;
@@ -144,7 +178,7 @@ export function readLegacy(ls: Pick<Storage, 'getItem'>): Entry[] {
 
 export const localStorageBackend = (ls: Pick<Storage, 'getItem' | 'setItem'>): LocalBackend => ({
   load: async () => readLegacy(ls),
-  write: async pick => { for (const [k, v] of pick(true)) ls.setItem(k, JSON.stringify(v)); },
+  write: async pick => { for (const [k, v] of pick()) ls.setItem(k, JSON.stringify(v)); },
 });
 
 // ---------- IndexedDB ----------
@@ -153,16 +187,6 @@ const STORE = 'kv';
 const MIGRATED = '__migrated';
 /** علامة في localStorage: بيانات هذا الجهاز في IndexedDB (فلا نبدأ فارغين إن تعذر فتحه) */
 const MOVED_FLAG = 'sas_plus_local_db';
-/** آخر نافذة كتبت البيانات (في localStorage لأن قراءته فورية) */
-const OWNER_KEY = 'sas_plus_local_db_owner';
-
-function takeOwnership(me: string): boolean {
-  try {
-    if (localStorage.getItem(OWNER_KEY) === me) return true;
-    localStorage.setItem(OWNER_KEY, me);
-  } catch { /* غير متاح: نكتب كل شيء كل مرة */ }
-  return false;
-}
 
 const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
   tx.oncomplete = () => resolve();
@@ -181,7 +205,6 @@ function openDb(timeoutMs = 6000): Promise<IDBDatabase> {
 }
 
 function idbBackend(first: IDBDatabase): LocalBackend {
-  const me = crypto.randomUUID();
   let db: IDBDatabase | null = null;
   const attach = (d: IDBDatabase) => {
     d.onclose = () => { db = null; };
@@ -201,7 +224,8 @@ function idbBackend(first: IDBDatabase): LocalBackend {
   };
   return {
     load: async () => {
-      const store = db!.transaction(STORE).objectStore(STORE);
+      // readwrite: ينتظر اكتمال آخر كتابة للنافذة السابقة
+      const store = db!.transaction(STORE, 'readwrite').objectStore(STORE);
       const keys = store.getAllKeys(), values = store.getAll();
       await done(store.transaction);
       return keys.result.map((k, i): Entry => [String(k), values.result[i]]).filter(([k]) => ALL_KEYS.includes(k));
@@ -212,7 +236,7 @@ function idbBackend(first: IDBDatabase): LocalBackend {
       const finished = done(tx);
       try {
         const store = tx.objectStore(STORE);
-        for (const [k, v] of pick(takeOwnership(me))) store.put(v, k);
+        for (const [k, v] of pick()) store.put(v, k);
         tx.commit?.();
       } catch (e) {
         tx.abort();
@@ -244,12 +268,14 @@ async function migrateLegacy(db: IDBDatabase): Promise<void> {
  * يُستدعى مرة واحدة قبل عرض التطبيق.
  * يعيد false فقط إذا كانت بيانات الجهاز في IndexedDB وتعذر فتحه (لا نعرض عندها تطبيقاً فارغاً).
  */
-export async function initLocalDb(preview: boolean): Promise<boolean> {
+export async function initLocalDb(preview: boolean, lost: (unsaved: boolean) => void = () => {}): Promise<boolean> {
   // وضع المعاينة بلا خادم: يبقى على localStorage
   if (preview) { await setBackend(localStorageBackend(localStorage)); return true; }
+  claimWindow(lost);
   try {
     const db = await openDb().catch(() => openDb());
     await migrateLegacy(db);
+    if (!windowId) claimWindow(lost);
     await setBackend(idbBackend(db));
     navigator.storage?.persist?.().catch(() => undefined);
   } catch (e) {
@@ -263,6 +289,8 @@ export async function initLocalDb(preview: boolean): Promise<boolean> {
 }
 
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void flushLocal(true); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void flushLocal(true); else checkWindow(); });
+  // نافذة مجمّدة في الخلفية قد لا تعلم أن نافذة أخرى أخذت مكانها إلا عند عودتها
+  for (const ev of ['pageshow', 'focus', 'storage']) window.addEventListener(ev, () => { checkWindow(); });
   window.addEventListener('pagehide', () => { void flushLocal(true); });
 }

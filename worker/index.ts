@@ -7,13 +7,14 @@
  *   لكل منها رقم نسخة متصاعد، والأجهزة تسحب ما تغيّر منذ آخر رقم رأته
  */
 
+import { mergeMaintenanceDone } from '../shared/maintenance';
 import { fixSequenceNumbers, PAID_SINCE_SQL, RECEIPT_INDEXES } from './sequence';
 import { appendError, isTransientError, safePath, type ServerErrorEntry } from '../shared/serverErrors';
 import { handleAdvisorChat, advisorStatus } from './advisor';
 import { BACKUP_SCHEMA, createBackup, listBackups, readBackup } from './backup';
-import { PORTAL_ISSUES, buildPortalTicket, nextTicketNumberFrom, portalAccount, portalSigs, portalSubscriber, rotatePortalSecret, type PortalIssue } from './portal';
+import { PORTAL_ISSUES, buildPayClaim, buildPortalTicket, claimsOf, nextTicketNumberFrom, portalAccount, portalSigs, portalSubscriber, rotatePortalSecret, type PortalIssue } from './portal';
 import { TOTP_SCHEMA, newRecoveryCodes, newSecret, normalizeRecovery, otpauthUri, verifyTotp } from './totp';
-import { COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
+import { COLLECTION_NAMES, COLLECTION_RULES, HIDDEN_FROM, OFFICE_ROLES, isRole, type Collection, type Role } from '../shared/access';
 import { remainingDebtOf, verifyCycleDiscount, verifyNewCustomerDiscount, type Promotion } from '../shared/promotions';
 import { baghdadToday } from '../shared/digest';
 import { PUSH_SCHEMA, digestForDevice, getVapid, isAllowedEndpoint, removePushSubscription, runDailyPush, savePushSubscription, sendTestToUser , monthlySummary, readOutageLog, reportTowers, runMonthlyPush, sendLiveAlert } from './push';
@@ -395,6 +396,25 @@ async function handlePortalTicket(req: Request, db: D1Database, id: string, sig:
   return json({ ok: true, ticketNumber: number, existing: false });
 }
 
+/** «دفعت عبر سوبر كي» من صفحة المشترك: بلاغ واحد مفتوح في كل مرة، وحد 3 يومياً. لا يمس الدين ولا الوصولات */
+async function handlePortalPaid(req: Request, db: D1Database, id: string, sig: string) {
+  const sub = await portalSubscriber(db, id, sig);
+  if (!sub) throw new HttpError(404, 'الرابط غير صالح أو منتهي.');
+  const body = await readJson<{ amount?: number; note?: string }>(req);
+  const mine = await claimsOf(db, String(sub.id));
+  const view = (c: any, existing: boolean) => json({ ok: true, existing, claim: { amount: c.amount, date: c.date, status: c.status } });
+  const open = mine.find(c => c.status === 'open');
+  if (open) return view(open, true);
+  const today = baghdadDate();
+  if (mine.filter(c => c.date === today).length >= 3) throw new HttpError(429, 'وصل عدد البلاغات اليوم إلى الحد. راسلنا على واتساب.');
+  const claim = buildPayClaim(sub, body.amount, body.note, `clm_${randomHex(8)}`, new Date(), today);
+  if (!claim) throw new HttpError(400, 'اكتب المبلغ الذي حوّلته بالأرقام.');
+  await writeServerRecord(db, 'payClaims', claim.id, claim, 'صفحة المشترك', auditSummary('payClaims', claim));
+  // بلا اسم ولا مبلغ على شاشة القفل
+  await sendLiveAlert(db, '💳 مشترك أبلغ أنه دفع', 'تأكد من وصول المبلغ في سوبر كي ثم أكّده من الرئيسية.').catch(() => 0);
+  return view(claim, false);
+}
+
 /** تاريخ اليوم في بغداد (UTC+3) */
 const baghdadDate = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
 
@@ -585,6 +605,8 @@ async function handlePull(url: URL, db: D1Database, role: Role) {
   return json({
     epoch: meta.epoch,
     records: visible.map(outRecord),
+    // ما يحق لهذا الدور رؤيته: جهاز كان لا يرى إحداها يسحبها كاملة مرة واحدة
+    cols: COLLECTION_NAMES.filter(c => !HIDDEN_FROM[c]?.includes(role)),
     cursor,
     hasMore: results.length === PULL_LIMIT,
   });
@@ -720,6 +742,7 @@ function auditSummary(collection: Collection, d: any): string {
     case 'tickets': return `${d.ticketNumber || ''} • ${d.subscriberName || ''}`;
     case 'devices': return `${d.model || ''}${d.serial ? ` • ${d.serial}` : ''}${d.subscriberName ? ` • ${d.subscriberName}` : ''}`;
     case 'leads': return `${d.name || ''} • ${d.status || ''}`;
+    case 'payClaims': return `${d.subscriberName || ''} • ${num(d.amount)}${d.status && d.status !== 'open' ? ` • ${({ confirmed: 'تم التأكيد', already: 'مسجّل سابقاً', rejected: 'لم يصل' } as Record<string, string>)[d.status] || ''}` : ''}`;
     case 'cashCloses': return `${d.date || ''} • ${d.staffName || ''} • ${num(d.counted)} / ${num(d.expected)}`;
     case 'expenses': return `${d.category || ''} • ${num(d.amount)}${d.towerName ? ` • ${d.towerName}` : ''}`;
     case 'settings': return 'إعدادات المنظومة';
@@ -791,6 +814,18 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
       continue;
     }
     const allowed = c.deleted ? rule.delete : live ? rule.update : rule.create;
+    // الفني عند البرج: يُحفظ تاريخ تنفيذ الصيانة فقط فوق النسخة الحالية، وأي تغيير آخر في السجل يُهمل
+    let maintenanceOnly = false;
+    if (c.collection === 'towers' && live && !c.deleted && !allowed.includes(user.role)) {
+      const stored = safeParse(cur!.data || '') as { maintenance?: any[] } | null;
+      const merged = stored && mergeMaintenanceDone(stored, c.data, user.name, baghdadDate());
+      if (!merged) {
+        results.push({ collection: c.collection, id: c.id, status: 'ok', version: cur!.version, deleted: false, data: stored });
+        continue;
+      }
+      c.data = merged;
+      maintenanceOnly = true;
+    }
     let debtViolation = live && !c.deleted && c.collection === 'subscribers' && user.role !== 'admin'
       ? reducesDebtWithoutPayment(cur!.data, c.data)
       : null;
@@ -804,7 +839,7 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
     if (!debtViolation && !live && !c.deleted && c.collection === 'subscribers' && user.role !== 'admin' && (Number(c.data?.cycleDiscount) || 0) > 0) {
       debtViolation = await newCustomerViolation(db, c.data);
     }
-    if (!allowed.includes(user.role) || debtViolation) {
+    if ((!allowed.includes(user.role) && !maintenanceOnly) || debtViolation) {
       results.push({
         collection: c.collection,
         id: c.id,
@@ -904,6 +939,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   }
   const portalTicket = /^\/api\/public\/account\/([^/]+)\/([0-9a-f]+)\/ticket$/.exec(path);
   if (portalTicket && method === 'POST') return handlePortalTicket(req, db, decodeURIComponent(portalTicket[1]), portalTicket[2]);
+  const portalPaid = /^\/api\/public\/account\/([^/]+)\/([0-9a-f]+)\/paid$/.exec(path);
+  if (portalPaid && method === 'POST') return handlePortalPaid(req, db, decodeURIComponent(portalPaid[1]), portalPaid[2]);
   if (path === '/api/auth/login' && method === 'POST') return handleLogin(req, db);
   // نص إشعار الخلفية: عام لكنه مرتبط بجهاز مسجّل (هاش عنوان الاشتراك غير القابل للتخمين) ويحوي أرقاماً فقط
   if (path === '/api/push/digest' && method === 'GET') {

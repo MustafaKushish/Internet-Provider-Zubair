@@ -23,6 +23,8 @@ interface QuickRenewModalProps {
   }) => void;
   /** العروض المعرّفة في الإعدادات */
   promotions?: Promotion[];
+  /** مبلغ وصل فعلاً عبر سوبر كي (تأكيد بلاغ المشترك): يبقى كما هو عند تغيير المدة */
+  received?: { amount: number; note?: string } | null;
   /** مكافأة دعوة الأصدقاء المستحقة لهذا المشترك (تُطبَّق تلقائياً) */
   referralBonus?: { days: number; names: string[] } | null;
 }
@@ -40,6 +42,7 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
   subscriber,
   onConfirmRenewal,
   promotions,
+  received,
   referralBonus,
 }) => {
   useEscapeKey(onClose);
@@ -48,14 +51,15 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
   const previousDebt = getRemainingDebt(subscriber);
   // سعر جديد مجدول للباقة يبدأ مع هذا التجديد
   const price = subscriber.pendingPrice?.salePrice ?? subscriber.salePrice;
-  const [months, setMonths] = useState<number>(1);
+  const bestFor = (m: number) => applicablePromotions(promotions, { months: m, salePrice: price, today: todayStr(), expiryDate: subscriber.expiryDate })[0];
+  const suggested = (m: number) => { const e = bestFor(m)?.effect; return price * (m + (e?.freeMonths || 0)) - (e?.discount || 0) + previousDebt; };
+  // مبلغ وصل: نقترح المدة التي يساوي سعرها هذا المبلغ
+  const [startMonths] = useState(() => (received && MONTH_OPTIONS.find(m => suggested(m) === received.amount)) || 1);
+  const [months, setMonths] = useState<number>(startMonths);
   // المبلغ المقترح يشمل أفضل عرض صالح لشهر واحد (إن وُجد)
-  const [amountPaid, setAmountPaid] = useState<number>(() => {
-    const e = applicablePromotions(promotions, { months: 1, salePrice: price, today: todayStr(), expiryDate: subscriber.expiryDate })[0]?.effect;
-    return price * (1 + (e?.freeMonths || 0)) - (e?.discount || 0) + previousDebt;
-  });
+  const [amountPaid, setAmountPaid] = useState<number>(() => received?.amount ?? suggested(1));
   const [declined, setDeclined] = useState(false); // اختار «بدون عرض» صراحة
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'zain_cash' | 'qi_card' | 'transfer'>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'zain_cash' | 'qi_card' | 'transfer'>(received ? 'qi_card' : 'cash');
   const [sendReceipt, setSendReceipt] = useState<boolean>(true);
   const [notes, setNotes] = useState<string>('تجديد اشتراك دورة جديدة');
 
@@ -63,7 +67,7 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
   const today = todayStr();
   const ctxFor = (m: number) => ({ months: m, salePrice: price, today, expiryDate: subscriber.expiryDate });
   const offers = applicablePromotions(promotions, ctxFor(months));
-  const [promoId, setPromoId] = useState<string | null>(() => applicablePromotions(promotions, ctxFor(1))[0]?.promo.id ?? null);
+  const [promoId, setPromoId] = useState<string | null>(() => bestFor(startMonths)?.promo.id ?? null);
   const selected = offers.find(o => o.promo.id === promoId) || null;
   const effect = selected?.effect ?? { freeMonths: 0, discount: 0 };
   const nudge = (promotions || [])
@@ -89,7 +93,7 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
     const keep = list.find(o => o.promo.id === id) || null;
     setMonths(m);
     setPromoId(keep?.promo.id ?? null);
-    setAmountPaid(dueFor(m, keep ? promotionEffect(keep.promo, ctxFor(m)) : { freeMonths: 0, discount: 0 }));
+    if (!received) setAmountPaid(dueFor(m, keep ? promotionEffect(keep.promo, ctxFor(m)) : { freeMonths: 0, discount: 0 }));
   };
   const handleMonthsChange = (m: number) => choose(m, declined ? null : (promoId ?? applicablePromotions(promotions, ctxFor(m))[0]?.promo.id ?? null));
 
@@ -249,6 +253,10 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
             {remainingDebt > 0 ? (
               <p className="mt-1 text-xs text-rose-400 font-semibold bg-rose-950/40 p-2 rounded border border-rose-900/60">
                 ⚠️ سيتم تسجيل متبقي بذمة المشترك كدين: {remainingDebt.toLocaleString()} د.ع
+              </p>
+            ) : amountPaid > expectedTotal ? (
+              <p role="alert" className="mt-1 text-sm text-amber-200 font-semibold">
+                المبلغ أكثر من المستحق بـ {(amountPaid - expectedTotal).toLocaleString()} د.ع، والزائد لا يُحسب للتجديد القادم. اختر مدة أطول أو راجع المبلغ.
               </p>
             ) : (
               <p className="mt-1 text-xs text-emerald-400 font-semibold flex items-center gap-1">

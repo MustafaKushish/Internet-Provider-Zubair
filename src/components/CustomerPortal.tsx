@@ -3,6 +3,7 @@ import { CalendarClock, CheckCircle2, Copy, CreditCard, Loader2, MessageSquare, 
 import { API_BASE } from '../sync/api';
 import { formatCurrency, generateWhatsAppLink } from '../utils/storage';
 import { daysPhraseAr } from '../utils/messageTemplates';
+import { digitsOnly } from '../utils/qiPay';
 import { qrSvgDataUrl } from '../utils/qrCode';
 import { todayStr, diffDays } from '../utils/dates';
 import { PoweredBy } from './PoweredBy';
@@ -17,7 +18,10 @@ interface Account {
   salePrice: number;
   debt: number;
   qi?: { receiveNumber: string; holder: string; qrText?: string };
+  claim?: Claim;
 }
+
+interface Claim { amount: number; date: string; status: 'open' | 'confirmed' | 'already' | 'rejected' }
 
 async function copy(text: string, done: () => void) {
   try { await navigator.clipboard.writeText(text); done(); } catch { /* المستخدم ينسخ يدوياً */ }
@@ -131,7 +135,8 @@ export const CustomerPortal: React.FC<{ id: string; sig: string }> = ({ id, sig 
               <Copy className="w-4 h-4" /> {copied === 'num' ? 'نُسخ ✓' : 'انسخ الرقم'}
             </button>
           </div>
-          <p className="text-xs text-slate-400">اكتب اسمك في ملاحظة التحويل، ثم أرسل لنا صورة الإيصال.</p>
+          <p className="text-sm text-slate-300">اكتب اسمك في ملاحظة التحويل، ثم أخبرنا هنا:</p>
+          <ReportPaid id={id} sig={sig} due={toPay} currency={acc.currency} initial={acc.claim} />
         </section>
       )}
 
@@ -144,6 +149,67 @@ export const CustomerPortal: React.FC<{ id: string; sig: string }> = ({ id, sig 
         </a>
       )}
     </>,
+  );
+};
+
+/** «دفعت»: بلاغ يصل للمكتب فوراً. الوصل يُنشأ بعد أن يتأكد المكتب من وصول المبلغ */
+const ReportPaid: React.FC<{ id: string; sig: string; due: number; currency: 'IQD' | 'USD'; initial?: Claim }> = ({ id, sig, due, currency, initial }) => {
+  const [claim, setClaim] = useState<Claim | undefined>(initial);
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(String(due));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch(`${API_BASE}/api/public/account/${encodeURIComponent(id)}/${sig}/paid`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: Number(amount), note }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.error || 'تعذر الإرسال. حاول مرة أخرى.');
+      setClaim(d.claim);
+      setOpen(false);
+    } catch (e) { setErr(e instanceof TypeError ? 'لا يوجد اتصال. حاول مرة أخرى.' : (e as Error).message); } finally { setBusy(false); }
+  };
+
+  const sum = claim && <span dir="ltr" className="font-bold">{formatCurrency(claim.amount, currency)}</span>;
+  if (claim?.status === 'open') return (
+    <div role="status" className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-4 space-y-1">
+      <p className="text-base font-bold text-cyan-100 flex items-center justify-center gap-2"><CheckCircle2 className="w-5 h-5" /> وصلنا بلاغك</p>
+      <p className="text-sm text-slate-200">أبلغتنا أنك دفعت {sum}. سنتأكد من وصول المبلغ ثم نسجّله.</p>
+    </div>
+  );
+  // نتيجة آخر بلاغ تظهر أسبوعاً
+  const recent = claim && diffDays(claim.date, todayStr()) <= 7 ? claim : undefined;
+  return (
+    <div className="space-y-3 text-right">
+      {recent && recent.status !== 'rejected' && <p role="status" className="text-sm text-emerald-200 text-center">✓ استلمنا دفعتك {sum} بتاريخ <span dir="ltr">{recent.date}</span>. شكراً لك.</p>}
+      {recent?.status === 'rejected' && <p role="status" className="text-sm text-amber-200 text-center">لم يصلنا مبلغ {sum}. راجع التحويل في سوبر كي أو راسلنا على واتساب.</p>}
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-base font-bold flex items-center justify-center gap-2 cursor-pointer">
+          <CheckCircle2 className="w-5 h-5" /> دفعت المبلغ
+        </button>
+      ) : (
+        <form onSubmit={e => { e.preventDefault(); void send(); }} className="space-y-3">
+          <label className="block text-sm text-slate-300 space-y-1">
+            <span className="block">المبلغ الذي حوّلته</span>
+            <input value={amount} onChange={e => setAmount(digitsOnly(e.target.value).slice(0, 8))} inputMode="numeric" dir="ltr" required
+              className="w-full h-12 bg-slate-950 border border-slate-700 rounded-xl px-3 text-lg text-white text-center focus:outline-none focus:border-cyan-500" />
+          </label>
+          <label className="block text-sm text-slate-300 space-y-1">
+            <span className="block">اسم صاحب الحساب الذي حوّل منه (اختياري)</span>
+            <input value={note} onChange={e => setNote(e.target.value.slice(0, 100))}
+              className="w-full h-12 bg-slate-950 border border-slate-700 rounded-xl px-3 text-base text-white focus:outline-none focus:border-cyan-500" />
+          </label>
+          {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
+          <button type="submit" disabled={busy || !Number(amount)} className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-base font-bold flex items-center justify-center gap-2 cursor-pointer">
+            {busy && <Loader2 className="w-5 h-5 animate-spin" />} أرسل
+          </button>
+        </form>
+      )}
+    </div>
   );
 };
 

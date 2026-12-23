@@ -183,6 +183,20 @@ export interface CashClose {
   createdAt: string;
 }
 
+/** «دفعت» من صفحة المشترك: بلاغ ينتظر تأكيد المكتب. المال يُسجَّل بوصل فقط (معرّفه `claimReceiptId`) */
+export interface PayClaim {
+  id: string;
+  subscriberId: string;
+  subscriberName: string;
+  amount: number;
+  note?: string;       // اسم صاحب الحساب الذي حوّل
+  date: string;        // YYYY-MM-DD بتوقيت بغداد
+  createdAt: string;
+  status: 'open' | 'confirmed' | 'already' | 'rejected';
+  handledBy?: string;
+  handledAt?: string;
+}
+
 /** جهاز (راوتر، أنتين…): في المخزن أو عند مشترك (إعارة أو بيع) */
 export type DeviceKind = 'router' | 'antenna' | 'switch' | 'other';
 export type DeviceStatus = 'stock' | 'installed' | 'faulty';
