@@ -147,7 +147,7 @@ const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
                 {sub.archived && <span className="px-2 py-0.5 rounded-full bg-slate-700 border border-slate-500 text-white">مؤرشف (غادر){sub.archivedAt ? ` • ${sub.archivedAt.slice(0, 10)}` : ''}</span>}
-                {sub.pendingPrice && <span className="px-2 py-0.5 rounded-full bg-amber-950 border border-amber-800 text-amber-300">سعر جديد {fmt(sub.pendingPrice.salePrice)} من التجديد القادم</span>}
+                {office && sub.pendingPrice && <span className="px-2 py-0.5 rounded-full bg-amber-950 border border-amber-800 text-amber-300">سعر جديد {fmt(sub.pendingPrice.salePrice)} من التجديد القادم</span>}
                 {days > 3 ? (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-300">نشط • متبقي {days} يوم</span>
                 ) : days >= 0 ? (

@@ -39,6 +39,9 @@ export const TAB_ACCESS: Record<string, Role[]> = {
 /** المستشار الذكي (زر عائم لا صفحة): للمدير والمحاسب فقط */
 export const canUseAdvisor = (role: Role): boolean => OFFICE_ROLES.includes(role);
 
+/** الفني لا يرى أي مبلغ (سعر، دين، ربح) في الواجهة */
+export const canSeeMoney = (role: Role): boolean => OFFICE_ROLES.includes(role);
+
 export const canAccessTab = (role: Role, tab: string): boolean => (TAB_ACCESS[tab] || []).includes(role);
 
 // ---------- مجموعات البيانات ----------

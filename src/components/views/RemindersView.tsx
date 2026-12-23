@@ -36,6 +36,8 @@ function loadSent(): Record<string, boolean> {
 }
 
 interface RemindersViewProps {
+  /** false = الفني: بلا مبالغ ولا تجديد */
+  showMoney: boolean;
   subscribers: Subscriber[];
   settings: SystemSettings;
   onRenew: (sub: Subscriber) => void;
@@ -46,6 +48,7 @@ interface RemindersViewProps {
 }
 
 export const RemindersView: React.FC<RemindersViewProps> = ({
+  showMoney,
   subscribers,
   settings,
   onRenew,
@@ -100,7 +103,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
 
   // نوع الرسالة الأنسب لكل مشترك
   const typeFor = (sub: Subscriber): 'expiry' | 'expired' | 'debt' =>
-    getDaysRemaining(sub.expiryDate) < 0 ? 'expired' : getRemainingDebt(sub) > 0 ? 'debt' : 'expiry';
+    getDaysRemaining(sub.expiryDate) < 0 ? 'expired' : showMoney && getRemainingDebt(sub) > 0 ? 'debt' : 'expiry';
 
   // وضع «الإرسال المتتالي»: قائمة من لم يُرسل له اليوم ولديه رقم، واحداً تلو الآخر
   const [queue, setQueue] = useState<Subscriber[] | null>(null);
@@ -108,7 +111,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
   const pendingQueue = activeList.filter(s => s.phone && !sentRecords[`${s.id}_${typeFor(s)}`]);
   const startQueue = () => { setQueue(pendingQueue); setQueueIndex(0); };
 
-  const messageFor = (sub: Subscriber, type: 'expiry' | 'expired' | 'debt'): string => reminderMessage(sub, type, settings, payments);
+  const messageFor = (sub: Subscriber, type: 'expiry' | 'expired' | 'debt'): string => reminderMessage(sub, type, settings, payments, { hideMoney: !showMoney });
 
   const handleInstantWhatsApp = (sub: Subscriber, type: 'expiry' | 'expired' | 'debt') => {
     const msg = messageFor(sub, type);
@@ -128,7 +131,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
               <span>مركز تذكيرات التجديد</span>
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              أرسل تذكيرات التجديد وإشعارات انتهاء الاشتراك بضغطة زر واحدة. الديون في قسم «الديون».
+              أرسل تذكيرات التجديد وإشعارات انتهاء الاشتراك بضغطة زر واحدة.{showMoney && ' الديون في قسم «الديون».'}
             </p>
           </div>
 
@@ -221,7 +224,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
             const remainingDebt = getRemainingDebt(sub);
             const isExpired = days < 0;
             const isExpiringSoon = days >= 0 && days <= settings.warningDaysBeforeExpiry;
-            const hasDebt = remainingDebt > 0;
+            const hasDebt = showMoney && remainingDebt > 0;
 
             const primaryType = isExpired ? 'expired' : hasDebt ? 'debt' : 'expiry';
             const wasSent = sentRecords[`${sub.id}_${primaryType}`];
@@ -350,6 +353,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                     </button>
                   )}
 
+                  {showMoney && (
                   <button
                     onClick={() => onRenew(sub)}
                     title="تجديد الاشتراك فوراً"
@@ -357,6 +361,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                   >
                     <RefreshCw className="w-4 h-4" />
                   </button>
+                  )}
                 </div>
               </div>
             );

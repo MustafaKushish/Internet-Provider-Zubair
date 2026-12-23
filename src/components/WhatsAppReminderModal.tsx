@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { copyText } from './ui/Dialogs';
 import { useEscapeKey } from './ui/useEscapeKey';
 import { Subscriber, SystemSettings } from '../types/isp';
-import { getWhatsAppTemplates, generateWhatsAppLink } from '../utils/storage';
+import { getDaysRemaining, getWhatsAppTemplates, generateWhatsAppLink } from '../utils/storage';
 import { X, Send, Copy, Check, MessageSquare, Key, AlertCircle, Clock, Receipt, UserCheck } from 'lucide-react';
 import { BackButton } from './ui/BackButton';
 
@@ -11,6 +11,8 @@ interface WhatsAppReminderModalProps {
   onClose: () => void;
   subscriber: Subscriber | null;
   settings: SystemSettings;
+  /** false = الفني: بلا مبالغ وبلا رسائل الدين والوصل */
+  showMoney: boolean;
   defaultTab?: 'expiry' | 'expired' | 'debt' | 'credentials' | 'receipt';
 }
 
@@ -23,15 +25,18 @@ const WhatsAppReminderModalInner: React.FC<WhatsAppReminderModalProps & { subscr
   onClose,
   subscriber,
   settings,
-  defaultTab = 'expiry',
+  showMoney,
+  defaultTab: requestedTab = 'expiry',
 }) => {
+  const defaultTab = !showMoney && (requestedTab === 'debt' || requestedTab === 'receipt')
+    ? (getDaysRemaining(subscriber.expiryDate) < 0 ? 'expired' : 'expiry') : requestedTab;
   useEscapeKey(onClose);
 
   const [activeTab, setActiveTab] = useState<'expiry' | 'expired' | 'debt' | 'credentials' | 'receipt'>(defaultTab);
   const [customMessage, setCustomMessage] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const templates = getWhatsAppTemplates(subscriber, settings);
+  const templates = getWhatsAppTemplates(subscriber, settings, { hideMoney: !showMoney });
 
   useEffect(() => {
     setActiveTab(defaultTab);
@@ -89,7 +94,7 @@ const WhatsAppReminderModalInner: React.FC<WhatsAppReminderModalProps & { subscr
 
         {/* Template Type Tabs */}
         <div className="p-4 bg-slate-850 border-b border-slate-800">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-xs">
+          <div className={`grid grid-cols-2 ${showMoney ? 'sm:grid-cols-5' : 'sm:grid-cols-3'} gap-1.5 text-xs`}>
             <button
               onClick={() => setActiveTab('expiry')}
               className={`p-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
@@ -114,6 +119,7 @@ const WhatsAppReminderModalInner: React.FC<WhatsAppReminderModalProps & { subscr
               <span>منتهي الصلاحية</span>
             </button>
 
+            {showMoney && (
             <button
               onClick={() => setActiveTab('debt')}
               className={`p-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
@@ -125,6 +131,7 @@ const WhatsAppReminderModalInner: React.FC<WhatsAppReminderModalProps & { subscr
               <UserCheck className="w-3.5 h-3.5" />
               <span>مطالبة بالدين</span>
             </button>
+            )}
 
             <button
               onClick={() => setActiveTab('credentials')}
@@ -138,6 +145,7 @@ const WhatsAppReminderModalInner: React.FC<WhatsAppReminderModalProps & { subscr
               <span>اليوزر والباسورد</span>
             </button>
 
+            {showMoney && (
             <button
               onClick={() => setActiveTab('receipt')}
               className={`p-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
@@ -149,6 +157,7 @@ const WhatsAppReminderModalInner: React.FC<WhatsAppReminderModalProps & { subscr
               <Receipt className="w-3.5 h-3.5" />
               <span>وصل استلام</span>
             </button>
+            )}
           </div>
         </div>
 

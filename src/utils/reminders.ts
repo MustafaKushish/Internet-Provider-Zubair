@@ -10,10 +10,10 @@ export type ReminderType = 'expiry' | 'expired' | 'debt';
  */
 export function reminderMessage(
   sub: Subscriber, type: ReminderType, settings: SystemSettings, payments: PaymentRecord[],
-  extra: { suggested?: number; brokenPromise?: string | null } = {},
+  extra: { suggested?: number; brokenPromise?: string | null; hideMoney?: boolean } = {},
 ): string {
   const pr = type === 'debt' ? planProgress(sub, payments) : null;
   if (pr && pr.status !== 'done') return installmentMessage(sub, pr, settings);
-  if (type !== 'debt') return renderMessage(type === 'expired' ? 'expired' : 'expiry', sub, settings);
+  if (type !== 'debt') return renderMessage(type === 'expired' ? 'expired' : 'expiry', sub, settings, { hideMoney: extra.hideMoney });
   return renderMessage('debt', sub, settings, { brokenPromise: extra.brokenPromise, suggested: extra.suggested });
 }
