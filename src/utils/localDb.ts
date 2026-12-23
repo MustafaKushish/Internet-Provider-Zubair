@@ -122,8 +122,11 @@ export async function startMemoryOnly(): Promise<void> {
 }
 
 // ---------- التخزين القديم (localStorage) ----------
-/** فوق هذا الحجم (حرفاً) ربما فشل الحفظ القديم بصمت، فنراجع البيانات مع الخادم مرة واحدة بعد النقل */
-export const NEAR_FULL_CHARS = 4_000_000;
+/**
+ * فوق هذا الحجم (حرفاً) ربما فشل الحفظ القديم بصمت، فنراجع البيانات مع الخادم مرة واحدة بعد النقل.
+ * أقل بكثير من الحد (نحو 5 ملايين) عمداً: قد يحسب بعض المتصفحات الحرف العربي بايتين، والمراجعة الزائدة لا تضر.
+ */
+export const NEAR_FULL_CHARS = 2_000_000;
 
 export function readLegacy(ls: Pick<Storage, 'getItem'>): Entry[] {
   const out: Entry[] = [];
@@ -148,9 +151,18 @@ export const localStorageBackend = (ls: Pick<Storage, 'getItem' | 'setItem'>): L
 const DB_NAME = 'kashish';
 const STORE = 'kv';
 const MIGRATED = '__migrated';
-const OWNER = '__owner';
 /** علامة في localStorage: بيانات هذا الجهاز في IndexedDB (فلا نبدأ فارغين إن تعذر فتحه) */
 const MOVED_FLAG = 'sas_plus_local_db';
+/** آخر نافذة كتبت البيانات (في localStorage لأن قراءته فورية) */
+const OWNER_KEY = 'sas_plus_local_db_owner';
+
+function takeOwnership(me: string): boolean {
+  try {
+    if (localStorage.getItem(OWNER_KEY) === me) return true;
+    localStorage.setItem(OWNER_KEY, me);
+  } catch { /* غير متاح: نكتب كل شيء كل مرة */ }
+  return false;
+}
 
 const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
   tx.oncomplete = () => resolve();
@@ -194,19 +206,19 @@ function idbBackend(first: IDBDatabase): LocalBackend {
       await done(store.transaction);
       return keys.result.map((k, i): Entry => [String(k), values.result[i]]).filter(([k]) => ALL_KEYS.includes(k));
     },
+    // بلا أي انتظار بين التغيير والحفظ: المعاملة كلها تُسلَّم للمتصفح في نفس اللحظة، فتكتمل ولو أُغلقت الصفحة فوراً
     write: async pick => {
       const tx = await rw();
-      const store = tx.objectStore(STORE);
       const finished = done(tx);
-      const owner = store.get(OWNER);
-      owner.onsuccess = () => {
-        const mine = owner.result === me;
-        try {
-          for (const [k, v] of pick(mine)) store.put(v, k);
-          if (!mine) store.put(me, OWNER);
-          tx.commit(); // فوراً: يكتمل الحفظ حتى لو أُغلقت الصفحة الآن
-        } catch (e) { console.error(e); tx.abort(); }
-      };
+      try {
+        const store = tx.objectStore(STORE);
+        for (const [k, v] of pick(takeOwnership(me))) store.put(v, k);
+        tx.commit?.();
+      } catch (e) {
+        tx.abort();
+        await finished.catch(() => undefined);
+        throw e;
+      }
       await finished;
     },
   };
@@ -223,8 +235,9 @@ async function migrateLegacy(db: IDBDatabase): Promise<void> {
     store.put(1, MIGRATED);
     await done(tx);
   }
-  localStorage.setItem(MOVED_FLAG, '1');
+  // الحذف أولاً: في تخزين ممتلئ تماماً لا تُقبل حتى العلامة. ولا يُلغي فشلها نقلاً اكتمل
   ALL_KEYS.forEach(k => localStorage.removeItem(k));
+  try { localStorage.setItem(MOVED_FLAG, '1'); } catch (e) { console.error(e); }
 }
 
 /**

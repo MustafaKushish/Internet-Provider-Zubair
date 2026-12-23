@@ -165,10 +165,13 @@ export class SyncEngine {
     if (changed) writeLocal(LOCAL_KEYS.pendingDeletes, Object.fromEntries([...this.deletes].map(([c, ids]) => [c, [...ids]])));
   }
 
-  /** مشتركون لهم وصولات لم تصل للخادم بعد: نسختهم المحلية هي الصحيحة دائماً */
-  private unsentPayers(): Set<string> {
+  /**
+   * مشتركون لهم وصولات لم تصل للخادم بعد: نسختهم المحلية هي الصحيحة دائماً.
+   * onServer: وصولات رأيناها على الخادم الآن (الظل القديم قد لا يعرفها)
+   */
+  private unsentPayers(onServer: Set<string> = new Set()): Set<string> {
     const shadow = this.shadowOf('payments');
-    return new Set(this.adapters().payments.get().filter(p => !(p.id in shadow)).map(p => String(p.subscriberId)));
+    return new Set(this.adapters().payments.get().filter(p => !(p.id in shadow) && !onServer.has(p.id)).map(p => String(p.subscriberId)));
   }
 
   private recover() {
@@ -352,7 +355,7 @@ export class SyncEngine {
   private applyRemote(records: ServerRecord[], preferServer = false) {
     if (!records.length) return;
     const adapters = this.adapters();
-    const unsent = preferServer ? this.unsentPayers() : null;
+    const unsent = preferServer ? this.unsentPayers(new Set(records.filter(r => r.collection === 'payments').map(r => r.id))) : null;
     for (const c of COLLECTIONS) {
       const own = records.filter(r => r.collection === c);
       if (!own.length) continue;

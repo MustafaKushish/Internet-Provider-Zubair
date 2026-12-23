@@ -193,4 +193,23 @@ describe('SyncEngine after a restart', () => {
     expect(t.local.subscribers[0].name).toBe('renamed elsewhere');
     expect((disk.get(LOCAL_KEYS.syncState) as any).verify).toBeUndefined();
   });
+
+  it('an old sync state from a full storage does not push an older paid amount', async () => {
+    const { s } = await seeded();
+    const oldState = structuredClone(disk.get(LOCAL_KEYS.syncState)) as object;
+    // this device paid p3 and uploaded it (the sync state could not be saved any more) ...
+    s.put('payments', { id: 'p3', subscriberId: 's1', amount: 50 });
+    s.put('subscribers', { id: 's1', name: 'x', paidAmount: 350 });
+    disk.set(LOCAL_KEYS.payments, [{ id: 'p3', subscriberId: 's1', amount: 50 }, ...(disk.get(LOCAL_KEYS.payments) as Item[])]);
+    disk.set(LOCAL_KEYS.subscribers, [{ id: 's1', name: 'x', paidAmount: 350 }]);
+    // ... then another device took p4
+    s.put('payments', { id: 'p4', subscriberId: 's1', amount: 100 });
+    s.put('subscribers', { id: 's1', name: 'x', paidAmount: 450 });
+    disk.set(LOCAL_KEYS.syncState, { ...oldState, verify: true });
+    const t = await open();
+    await t.sync();
+    expect(s.pushes).toEqual([]);
+    expect(t.local.subscribers[0].paidAmount).toBe(450);
+    expect(t.local.payments.map(p => p.id).sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+  });
 });
