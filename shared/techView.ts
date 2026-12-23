@@ -25,7 +25,9 @@ const HIDDEN: Partial<Record<Collection, string[]>> = {
 const PROTECTED: Partial<Record<Collection, string[]>> = { ...HIDDEN, subscribers: [...SUB_HIDDEN, ...SUB_FIXED] };
 
 const omit = (o: any, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** مقارنة لا تتأثر بترتيب المفاتيح (نسخة الظل على الجهاز مرتبة أبجدياً) */
+const norm = (_k: string, v: any) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null, norm) === JSON.stringify(b ?? null, norm);
 
 /** السجل كما يراه الفني */
 export function redact<T>(collection: Collection, data: T): T {
@@ -49,7 +51,8 @@ export function keepProtected<T>(collection: Collection, stored: any, incoming: 
   if (!keys) return incoming;
   const out: any = { ...omit(incoming, keys), ...pick(stored, keys) };
   if (collection === 'subscribers') {
-    delete out.cashReceived;
+    // على جهاز الفني: مشترك جديد لم يُرفع بعد يبقى عليه أن المبلغ استُلم. نسخة الخادم لا تحمل هذا الحقل أبداً
+    if (!stored.cashReceived) delete out.cashReceived;
     // جدّد المكتب الاشتراك بعد آخر مزامنة للفني: الباقة أيضاً من نسخة المكتب
     if (((incoming as any).currentCycleId || '') !== (stored.currentCycleId || '')) {
       out.planName = stored.planName;
@@ -88,22 +91,28 @@ function plusOneMonth(date: string): string {
 
 /**
  * مشترك جديد سجّله الفني (بلا أسعار): السعر وعرض المشتركين الجدد من الخادم، والمدة شهر واحد.
- * received = مجموع وصولاته الموجودة فعلاً (نسخ قديمة من التطبيق كانت ترسل وصلاً). cash = المبلغ الذي
- * قال الفني إنه استلمه نقداً (cashReceived) ويحتاج وصلاً، وإلا يبقى الاشتراك مفتوحاً حتى يسجله المكتب.
+ * received = مجموع وصولاته الموجودة فعلاً (نسخ قديمة من التطبيق كانت ترسل وصلاً). cash = وصل المبلغ الذي
+ * استلمه الفني نقداً (cashReceived = اسمه)، وإلا يبقى الاشتراك مفتوحاً حتى يسجله المكتب. التاريخ = يوم التسجيل
+ * عند المشترك (createdAt) لا يوم الرفع، لأن الفني قد يكون بلا إنترنت.
  */
-export function priceNewSubscriber(incoming: any, book: PriceBook, received: number, today: string): { sub: any; cash: number } {
+export function priceNewSubscriber(incoming: any, book: PriceBook, received: number, now: string): { sub: any; cash: { amount: number; by: string; date: string } | null } {
   const { cashReceived, ...rest } = omit(incoming, SUB_HIDDEN) as any;
+  const today = DATE.test(rest.createdAt) && rest.createdAt <= now ? rest.createdAt : now;
   const price = planPrice(book, rest) || { cost: 0, sale: 0 };
   const offer = bestNewCustomerOffer(book.promotions, { planName: trimmed(rest.planName), salePrice: price.sale, today });
   const startDate = DATE.test(rest.startDate) ? rest.startDate : today;
   const limit = plusOneMonth(startDate);
   const due = Math.max(0, price.sale - (offer?.discount || 0));
-  const cash = cashReceived === true && received <= 0 ? due : 0;
-  const paid = received > 0 ? received : cash;
+  const by = received <= 0 && cashReceived ? (cashReceived === true ? 'الفني' : String(cashReceived).slice(0, 80)) : ''; // true = أول إصدار
+  const cash = by && due > 0 ? { amount: due, by, date: today } : null;
+  const paid = received > 0 ? received : cash?.amount || 0;
+  // الباقة حُذفت أو تغيّر اسمها: لا سعر ولا وصل، فيُكتب ذلك في الملاحظات حتى لا يضيع مبلغ مستلم
+  const missing = price.sale > 0 ? '' : `⚠️ الباقة «${trimmed(rest.planName)}» بلا سعر في قائمة الباقات: حدّد السعر${by ? ` وسجّل المبلغ الذي استلمه ${by} نقداً بتاريخ ${today}` : ''}.`;
   return {
     cash,
     sub: {
       ...rest,
+      ...(missing ? { notes: [trimmed(rest.notes), missing].filter(Boolean).join('\n') } : {}),
       costPrice: price.cost, salePrice: price.sale, paidAmount: paid, carriedDebt: 0, cycleMonths: 1,
       startDate, expiryDate: DATE.test(rest.expiryDate) && rest.expiryDate <= limit ? rest.expiryDate : limit,
       ...(paid > 0 ? { lastPaymentDate: today } : {}),
@@ -130,12 +139,18 @@ export function firstReceipt(sub: any, amount: number, by: string, today: string
  * جهاز مشترك بين المكتب والفني: هل هذا التغيير غير المرفوع من عمل المكتب؟ لو رُفع بحساب الفني
  * لضاع (تجديد، وصل، سعر…)، لذلك ينتظر حتى يدخل المكتب ثانية.
  */
-export function needsOffice(change: { collection: Collection; deleted?: boolean; data?: any }, known: any): boolean {
+export function needsOffice(change: { collection: Collection; deleted?: boolean; data?: any }, known: any, legacy = false): boolean {
   const { collection: c, data } = change;
+  if (legacy) {
+    // بيانات حفظها إصدار قديم: لا نعرف هل الجهاز للفني، فنوقف فقط ما لا يستطيع الفني عمله أصلاً
+    if (c === 'settings' || (c === 'towers' && known)) return false;
+    if (c === 'payments') return change.deleted || data?.paymentType !== 'initial';
+    if (c === 'subscribers' && known && data) return ['currentCycleId', 'debtLog', 'installmentPlan'].some(k => !same(known[k], data[k]));
+    return !COLLECTION_RULES[c][change.deleted ? 'delete' : known ? 'update' : 'create'].includes('technician');
+  }
   if (c === 'settings') return !!known && Object.keys(known).some(k => !same(known[k], data?.[k]));
-  if (c === 'towers' && known && data) return !same(sorted(omit(known, ['maintenance'])), sorted(omit(data, ['maintenance'])));
+  if (c === 'towers' && known && data) return !same(omit(known, ['maintenance']), omit(data, ['maintenance']));
   if (c === 'payments' || !COLLECTION_RULES[c][change.deleted ? 'delete' : known ? 'update' : 'create'].includes('technician')) return true;
   if (change.deleted) return false;
   return (PROTECTED[c] || []).some(k => (known || !SUB_FIXED.includes(k)) && !same(known?.[k], data?.[k]));
 }
-const sorted = (o: any) => Object.entries(o).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
