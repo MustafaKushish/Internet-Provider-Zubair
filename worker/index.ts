@@ -7,6 +7,7 @@
  *   لكل منها رقم نسخة متصاعد، والأجهزة تسحب ما تغيّر منذ آخر رقم رأته
  */
 
+import { mergeMaintenanceDone } from '../shared/maintenance';
 import { fixSequenceNumbers, PAID_SINCE_SQL, RECEIPT_INDEXES } from './sequence';
 import { appendError, isTransientError, safePath, type ServerErrorEntry } from '../shared/serverErrors';
 import { handleAdvisorChat, advisorStatus } from './advisor';
@@ -791,6 +792,18 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
       continue;
     }
     const allowed = c.deleted ? rule.delete : live ? rule.update : rule.create;
+    // الفني عند البرج: يُحفظ تاريخ تنفيذ الصيانة فقط فوق النسخة الحالية، وأي تغيير آخر في السجل يُهمل
+    let maintenanceOnly = false;
+    if (c.collection === 'towers' && live && !c.deleted && !allowed.includes(user.role)) {
+      const stored = safeParse(cur!.data || '') as { maintenance?: any[] } | null;
+      const merged = stored && mergeMaintenanceDone(stored, c.data, user.name, baghdadDate());
+      if (!merged) {
+        results.push({ collection: c.collection, id: c.id, status: 'ok', version: cur!.version, deleted: false, data: stored });
+        continue;
+      }
+      c.data = merged;
+      maintenanceOnly = true;
+    }
     let debtViolation = live && !c.deleted && c.collection === 'subscribers' && user.role !== 'admin'
       ? reducesDebtWithoutPayment(cur!.data, c.data)
       : null;
@@ -804,7 +817,7 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
     if (!debtViolation && !live && !c.deleted && c.collection === 'subscribers' && user.role !== 'admin' && (Number(c.data?.cycleDiscount) || 0) > 0) {
       debtViolation = await newCustomerViolation(db, c.data);
     }
-    if (!allowed.includes(user.role) || debtViolation) {
+    if ((!allowed.includes(user.role) && !maintenanceOnly) || debtViolation) {
       results.push({
         collection: c.collection,
         id: c.id,

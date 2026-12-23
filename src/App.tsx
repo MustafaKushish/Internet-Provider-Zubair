@@ -94,6 +94,7 @@ import { ProviderModal } from './components/ProviderModal';
 import { TowerModal } from './components/TowerModal';
 import { ForcePasswordChange } from './components/ForcePasswordChange';
 import { SyncStatusBadge } from './components/SyncStatusBadge';
+import { mergeMaintenanceDone } from '../shared/maintenance';
 import { StorageWarning } from './components/StorageWarning';
 import { QuickSearch } from './components/QuickSearch';
 import { SubscriberProfile } from './components/SubscriberProfile';
@@ -1526,9 +1527,10 @@ export default function App() {
             onDeleteTower={handleDeleteTower}
             userName={currentUser.name}
             onSaveMaintenance={(tower, label) => {
-              if (!canEditTowers) return;
               beginUndo(label);
-              setTowerPoints(prev => prev.map(t => t.id === tower.id ? tower : t));
+              // الفني: تاريخ التنفيذ فقط (الخادم يفرض الشيء نفسه)
+              setTowerPoints(prev => prev.map(t => t.id !== tower.id ? t : canEditTowers ? tower : mergeMaintenanceDone(t, tower, currentUser.name, todayStr()) || t));
+              if (!canEditTowers) notify('تم تسجيل تنفيذ الصيانة.', 'success');
             }}
             onRegisterTower={handleRegisterTower}
             onMoveSubscribers={handleMoveTowerSubscribers}

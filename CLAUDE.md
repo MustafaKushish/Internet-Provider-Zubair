@@ -153,7 +153,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   Dashboard card `satisfaction` (3 months, unhappy ≤2★ listed).
 - Tower maintenance: `TowerPoint.maintenance: MaintenanceTask[]` (kind, everyDays, lastDone, lastBy); pure `utils/maintenance.ts`
   (`nextDue`, `dueTasks` soon = 3 days, `markDone`). `TowerMaintenanceModal` from TowersView («الصيانة», due banner); office edits
-  (towers rule). Bell group `maintenance` (from 3 days before, detail with `dueLabel`). `TowerModal` keeps `maintenance` on save.
+  (towers rule), technicians only mark tasks done: `shared/maintenance.ts` `mergeMaintenanceDone` puts newer `lastDone` dates on the **current**
+  server record and ignores the rest of the technician's (maybe outdated) copy. Bell group `maintenance` (from 3 days before, detail with `dueLabel`). `TowerModal` keeps `maintenance` on save.
 - Evening cash close: collection `cashCloses` (`CashClose`: date, staffName, expected = cash hand-over from receipts − expenses,
   counted, note, closedBy; look up only via `findClose` (date + full name; ids before 2026-12-23 are truncated), a recount reuses the
   record's id, new ids = `closeId` name hash). Office creates/updates, admin deletes, hidden from

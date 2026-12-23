@@ -12,6 +12,7 @@ const KINDS = Object.keys(MAINT_KINDS) as MaintenanceKind[];
 /** خطة صيانة برج: مهام دورية مع موعدها التالي و«تمّت اليوم» */
 export const TowerMaintenanceModal: React.FC<{
   tower: TowerPoint;
+  /** إضافة المهام وحذفها (المكتب)؛ تسجيل التنفيذ متاح للجميع */
   canEdit: boolean;
   userName: string;
   onSave: (tower: TowerPoint, label: string) => void;
@@ -31,6 +32,11 @@ export const TowerMaintenanceModal: React.FC<{
     const task: MaintenanceTask = { id: uid('mnt'), kind, everyDays, label: label.trim() || undefined, lastDone: last || undefined };
     onSave({ ...tower, maintenance: [...(tower.maintenance || []), task] }, `إضافة مهمة صيانة لـ ${tower.name}`);
     setLabel('');
+  };
+  const done = async (t: MaintenanceTask) => {
+    // الفني لا يملك زر التراجع، فنسأله أولاً
+    if (!canEdit && !(await appConfirm(`هل نُفّذت «${taskLabel(t)}» في ${tower.name} اليوم؟`, { confirmLabel: 'نعم، نُفّذت', danger: false }))) return;
+    onSave(markDone(tower, t.id, today, userName), `تنفيذ صيانة ${tower.name}`);
   };
   const remove = async (t: MaintenanceTask) => {
     if (!(await appConfirm(`حذف مهمة «${taskLabel(t)}» من خطة ${tower.name}؟`))) return;
@@ -70,17 +76,15 @@ export const TowerMaintenanceModal: React.FC<{
                       </div>
                       <div className={`text-[11px] font-bold ${tone}`}>{dueLabel(days)} • <span dir="ltr">{due}</span></div>
                     </div>
+                    <button type="button" disabled={t.lastDone === today} onClick={() => { void done(t); }}
+                      className="h-10 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
+                      <CheckCircle2 className="w-4 h-4" /> {t.lastDone === today ? 'نُفّذت اليوم' : 'سجّل التنفيذ اليوم'}
+                    </button>
                     {canEdit && (
-                      <>
-                        <button type="button" disabled={t.lastDone === today} onClick={() => onSave(markDone(tower, t.id, today, userName), `تنفيذ صيانة ${tower.name}`)}
-                          className="h-10 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
-                          <CheckCircle2 className="w-4 h-4" /> {t.lastDone === today ? 'نُفّذت اليوم' : 'سجّل التنفيذ اليوم'}
-                        </button>
-                        <button type="button" onClick={() => { void remove(t); }} aria-label="حذف المهمة"
-                          className="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 flex items-center justify-center cursor-pointer">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </>
+                      <button type="button" onClick={() => { void remove(t); }} aria-label="حذف المهمة"
+                        className="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 flex items-center justify-center cursor-pointer">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     )}
                   </li>
                 );
@@ -113,7 +117,7 @@ export const TowerMaintenanceModal: React.FC<{
               </button>
             </div>
           ) : (
-            <p className="text-[11px] text-slate-500">تعديل الخطة وتسجيل التنفيذ للمكتب (المدير أو المحاسب).</p>
+            <p className="text-[11px] text-slate-500">سجّل التنفيذ بعد إنجاز العمل. إضافة المهام وحذفها للمكتب.</p>
           )}
         </div>
       </div>
