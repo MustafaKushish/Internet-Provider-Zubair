@@ -176,7 +176,7 @@ const DailyClosing: React.FC<CashViewProps> = ({ payments, expenses, settings, c
               </button>
               <HandoverStrip state={states.get(r.name)!} date={date} fmt={fmt}
                 onSave={(counted, note) => onSaveCashClose({
-                  id: closeId(date, r.name), date, staffName: r.name, expected: r.handOver, counted, note: note || undefined,
+                  id: states.get(r.name)?.close?.id || closeId(date, r.name), date, staffName: r.name, expected: r.handOver, counted, note: note || undefined,
                   closedBy: currentUser.name, createdAt: new Date().toISOString(),
                 })} />
               {openStaff === r.name && r.list.length > 0 && (

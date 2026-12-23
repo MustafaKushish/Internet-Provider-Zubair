@@ -319,8 +319,11 @@ export class SyncEngine {
     // ولا يوقف بقية المزامنة (كان سجل واحد يوقف رفع وسحب كل شيء)
     const queue: typeof changes[] = [];
     for (let i = 0; i < changes.length; i += PUSH_CHUNK) queue.push(changes.slice(i, i + PUSH_CHUNK));
+    // وصل عالق: يُؤجَّل رفع مشتركه معه، وإلا رفض الخادم زيادة «المدفوع» (بلا وصل يغطيها) وعاد الدين على الجهاز
+    const held = new Set<string>();
     while (queue.length) {
-      const chunk = queue.shift()!;
+      const chunk = queue.shift()!.filter(ch => !(ch.collection === 'subscribers' && held.has(ch.id)));
+      if (!chunk.length) continue;
       const sent = new Map(chunk.map(ch => [`${ch.collection}\u0000${ch.id}`, ch.data ? canonical(ch.collection, ch.data) : null]));
       let results: PushResult[];
       try {
@@ -330,6 +333,7 @@ export class SyncEngine {
         if (e?.offline || e?.status === 401 || !(e?.status >= 500)) throw err;
         if (chunk.length > 1) { queue.unshift(...chunk.map(ch => [ch])); continue; }
         this.stuck.push(e.message);
+        if (chunk[0].collection === 'payments' && chunk[0].data?.subscriberId) held.add(String(chunk[0].data.subscriberId));
         continue;
       }
 

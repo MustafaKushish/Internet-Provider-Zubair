@@ -21,6 +21,8 @@ function sampleSubscriber(): Subscriber {
 }
 
 const SAMPLE_EXTRA = {
+  feedbackReason: 'تم إصلاح العطل الذي أبلغت عنه (بلاغ TKT-26-0001).',
+  ticket: { title: 'انقطاع الإنترنت', status: 'resolved' as const, technicianName: 'حسين', resolutionNotes: 'تبديل كيبل النانو' },
   paid: 35000, brokenPromise: '2026-11-20', suggested: 10000,
   installment: { nextAmount: 25000, nextDate: '2026-12-05', paid: 50000, total: 100000, paidCount: 2, count: 4, remaining: 50000 },
 };

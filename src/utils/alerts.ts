@@ -67,7 +67,7 @@ export function buildAlerts(
     title: openCash.length === 1 ? 'صندوق اليوم لم يُستلم بعد' : `${nAr(openCash.length, 'موظفين', 'موظفاً')} لم يُستلم منهم صندوق اليوم`, detail: preview(openCash) });
   const maint = opts.dueMaintenance || [];
   if (maint.length) out.push({ key: `maintenance:${opts.today}:${maint.length}`, kind: 'maintenance', tone: 'warning', count: maint.length, tab: 'towers',
-    title: maint.length === 1 ? 'صيانة برج مستحقة' : `${nAr(maint.length, 'مهام', 'مهمة')} صيانة مستحقة`, detail: preview(maint) });
+    title: maint.length === 1 ? 'موعد صيانة برج' : `${nAr(maint.length, 'مواعيد', 'موعداً')} لصيانة الأبراج`, detail: preview(maint) });
   if (plan) out.push({ key: k('plan', plan), kind: 'plan', tone: 'info', count: plan, tab: 'marketing',
     title: plan === 1 ? 'بند في خطة التسويق يبدأ قريباً' : `${nAr(plan, 'بنود', 'بنداً')} في خطة التسويق تبدأ قريباً` });
   return out;

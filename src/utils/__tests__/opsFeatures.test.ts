@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CashClose, Subscriber, SupportTicket, SystemSettings, TowerPoint } from '../../types/isp';
-import { feedbackMessage, feedbackStats, rate, showInstallFeedback } from '../feedback';
+import { feedbackMessage, feedbackStats, rate, showInstallFeedback, ticketMessage } from '../feedback';
 import { dueLabel, dueTasks, markDone, nextDue } from '../maintenance';
-import { closeId, closeState, closeSummary, diffKind, monthlyShortages, openHandovers } from '../cashClose';
+import { closeId, closeState, closeSummary, diffKind, findClose, monthlyShortages, openHandovers } from '../cashClose';
 import { buildAlerts } from '../alerts';
 
 const sub = (over: Partial<Subscriber> = {}): Subscriber => ({
@@ -41,6 +41,18 @@ describe('feedback', () => {
   });
 });
 
+describe('ticket message', () => {
+  it('drops empty lines, works without a subscriber record and honours the edited template', () => {
+    const msg = ticketMessage(ticket({ title: 'انقطاع', technicianName: 'حسين' }), undefined, settings);
+    expect(msg).toContain('المسؤول: حسين');
+    expect(msg).toContain('تم حل المشكلة');
+    expect(msg).not.toContain('ملاحظات الحل');
+    expect(msg).not.toContain('{');
+    const custom = { ...settings, messageTemplates: { ticket: '{الاسم}: {حالة_البلاغ}' } } as SystemSettings;
+    expect(ticketMessage(ticket({ status: 'closed' }), sub(), custom)).toBe('أحمد: تم إغلاق البلاغ 🔒');
+  });
+});
+
 describe('tower maintenance', () => {
   const tower: TowerPoint = { id: 'w1', name: 'برج 1', maintenance: [
     { id: 'a', kind: 'generator', everyDays: 30, lastDone: '2026-11-01' }, // due 12-01 → late 6 days
@@ -74,6 +86,20 @@ describe('cash close', () => {
     expect(diffKind(100000, 99900)).toBe('exact'); // small change tolerated
     expect(diffKind(100000, 95000)).toBe('short');
     expect(diffKind(100000, 101000)).toBe('over');
+  });
+  it('keeps staff with a similar long Arabic name apart, also for records with old truncated ids', () => {
+    const a = 'محمد عبد الله', b = 'محمد عبد الرحمن', d = '2026-12-07';
+    expect(closeId(d, a)).not.toBe(closeId(d, b));
+    expect(closeId(d, 'ع'.repeat(200)).length).toBeLessThan(120); // server limit for ids
+    const old: CashClose = { ...close(a, 50000, 50000), id: `cc_${d}_${encodeURIComponent(a).slice(0, 60)}` };
+    expect(findClose([old], d, a)).toBe(old);
+    expect(findClose([old], d, b)).toBeUndefined();
+  });
+  it('uses the newest record when a day was recorded twice', () => {
+    const first = { ...close('علي', 90000, 80000), id: 'old', createdAt: '2026-12-07T20:00:00Z' };
+    const recount = { ...close('علي', 90000, 85000), createdAt: '2026-12-07T21:00:00Z' };
+    expect(findClose([first, recount], '2026-12-07', 'علي')).toBe(recount);
+    expect(monthlyShortages([first, recount], '2026-12')).toEqual([{ name: 'علي', short: 5000, days: 1 }]);
   });
   it('summarises open handovers, shortages and receipt changes', () => {
     const states = closeState([{ name: 'علي', handOver: 100000 }, { name: 'سجاد', handOver: 50000 }, { name: 'حسن', handOver: 0 }],

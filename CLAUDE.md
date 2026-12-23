@@ -10,7 +10,7 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Never read `package-lock.json`, `dist/`, `dist-preview/`, `.wrangler/`, `node_modules/`.
 - `src/App.tsx` (~1700 lines) and the views are big: `grep -n` first, then read only the needed line range.
 - Don't re-read a file after editing it. (Preview build forces the admin user; to test other roles temporarily patch `previewAdmin` in App.tsx and revert.) Batch edits per file.
-- Check with `npm run lint` (tsc for app + worker), `npm test` (vitest, money math) and `npm run build`. CI runs all three.
+- Check with `npm run lint` (tsc for app + worker), `npm test` (vitest, money math) and `npm run build`. CI runs all three on every pull request (`ci.yml`) and before each deploy.
 - Browser check only when UI changed: `VITE_PREVIEW_MODE=true npx vite build --outDir <tmp>` then
   `npx vite preview --outDir <tmp>` (works without server, no login, empty data — seed localStorage key
   `sas_plus_subscribers_kashish_v1`).
@@ -78,7 +78,7 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Customer messages (WhatsApp) are templates: `utils/messageTemplates.ts` (`DEFAULT_TEMPLATES`, `TEMPLATE_META` with Arabic
   `{variables}`, `renderTemplate` drops a line whose variable is empty, `renderMessage`). `settings.messageTemplates` stores only
   changed texts; edited in Settings via `MessageTemplatesCard` (with footer `whatsappFooter`). `getWhatsAppTemplates`,
-  `reminderMessage`, `installmentMessage`, `qiPayMessage` all render through it. Never hard-code customer texts elsewhere.
+  `reminderMessage`, `installmentMessage`, `qiPayMessage`, `ticketMessage` (ticket status, in `feedback.ts`) all render through it. Never hard-code customer texts elsewhere.
 - `src/components/*Modal.tsx`, `SubscriberProfile.tsx`, `QuickSearch.tsx`, `Header.tsx` (tabs, mobile bottom nav).
 - `src/components/ui/` — `Dialogs.tsx` (`appConfirm`, `notify` instead of confirm/alert), `overlayExit.ts`, `CountUp`, `ViewLoader`,
   `BackButton` ("رجوع" in every dialog header), `backStack.ts` + `useEscapeKey` (Escape / phone back closes the top dialog;
@@ -109,6 +109,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   recovery codes stored as SHA-256). Login returns `{totpRequired:true}` 401 → `LockScreen`/`UserLoginModal` show the code field
   (`ApiError.data`). `/api/auth/totp` (status, setup, enable, disable with password); admin `DELETE /api/users/:id/totp` resets.
   UI `TwoFactorCard` in Settings, «2FA» badge + reset in users list. Failed codes count as login failures (lockout).
+- New synced collection: also add it to undo, `worker/backup.ts`, manual backup export + restore (`SettingsView`) and `handleClearAllData`
+  (clears everything except towers, providers, settings and staff).
 - Devices & leads: collections `devices` (stock / installed with `ownership` loan|sold / faulty) and `leads` (new → contacted →
   scheduled → installed | lost), all roles create/update, office deletes. Pure `utils/devices.ts` (summary, `assignDevice`,
   `loanedDevicesOf`, `sortLeads`, `demandByArea`). Pages `DevicesView` (المزيد) and `LeadsView` (المشتركون group). Lead → «حوّل إلى
@@ -131,16 +133,18 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - Server errors: the worker catch-all logs to meta `error_log` (`shared/serverErrors.ts`: `safePath` strips ids/sigs, max 30, 6-char `ref`);
   transient D1/network errors return 503 (client treats as retry), others 500 «خطأ داخلي في الخادم (رمز …)». Admin `GET/DELETE /api/errors`,
   UI `ServerErrorsCard` in Settings. `syncEngine` splits a failing push chunk into single changes and skips a change that still fails
-  (`stuck`, retried next sync) so one bad record never blocks the rest. Pull skips records with corrupt JSON.
+  (`stuck`, retried next sync) so one bad record never blocks the rest. If the failing change is a receipt, its subscriber is held back too
+  (`held`), otherwise the server would reject the uncovered `paidAmount` and the debt would return. Tests: `src/sync/__tests__`. Pull skips records with corrupt JSON.
 - Customer feedback: template `feedback` (variable `{سبب_التقييم}`), pure `utils/feedback.ts` (`feedbackMessage`, `feedbackStats`,
   `showInstallFeedback` = new non-imported subscriber ≤30 days). `Feedback {sentAt, stars 1–5, at, by}` on `SupportTicket.feedback`
   (resolved/closed cards, `handleTicketFeedback`) and `Subscriber.installFeedback` (profile). `FeedbackPanel` = WhatsApp ask + stars.
   Dashboard card `satisfaction` (3 months, unhappy ≤2★ listed).
 - Tower maintenance: `TowerPoint.maintenance: MaintenanceTask[]` (kind, everyDays, lastDone, lastBy); pure `utils/maintenance.ts`
   (`nextDue`, `dueTasks` soon = 3 days, `markDone`). `TowerMaintenanceModal` from TowersView («الصيانة», due banner); office edits
-  (towers rule). Bell group `maintenance` (due today/overdue). `TowerModal` keeps `maintenance` on save.
+  (towers rule). Bell group `maintenance` (from 3 days before, detail with `dueLabel`). `TowerModal` keeps `maintenance` on save.
 - Evening cash close: collection `cashCloses` (`CashClose`: date, staffName, expected = cash hand-over from receipts − expenses,
-  counted, note, closedBy; id = `closeId(date, staff)` so a recount replaces it). Office creates/updates, admin deletes, hidden from
+  counted, note, closedBy; look up only via `findClose` (date + full name; ids before 2026-12-23 are truncated), a recount reuses the
+  record's id, new ids = `closeId` name hash). Office creates/updates, admin deletes, hidden from
   technicians; in sync, undo, server backups and restore. Pure `utils/cashClose.ts` (`diffKind` ±250 tolerance, `closeSummary`,
   `monthlyShortages`, `openHandovers`). UI `HandoverStrip` per staff in CashView «تسليم الصندوق». Bell group `cash` after 20:00.
 - `desktop/` — Electron shell that only loads the hosted URL.

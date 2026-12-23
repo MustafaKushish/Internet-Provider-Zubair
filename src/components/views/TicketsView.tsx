@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { SupportTicket, Subscriber, SystemSettings } from '../../types/isp';
 import { FeedbackPanel } from '../FeedbackPanel';
-import { feedbackMessage, subscriberStub } from '../../utils/feedback';
+import { feedbackMessage, subscriberStub, ticketMessage } from '../../utils/feedback';
 import {
   Wrench,
   Plus,
@@ -72,21 +72,7 @@ export const TicketsView: React.FC<TicketsViewProps> = ({
   };
 
   const handleNotifySubscriber = (ticket: SupportTicket) => {
-    const statusText = ticket.status === 'resolved'
-      ? 'تم حل المشكلة بنجاح والخدمة تعمل الآن بكفاءة عالية ✅'
-      : ticket.status === 'closed'
-      ? 'تم إغلاق البلاغ بنجاح 🔒'
-      : ticket.status === 'in_progress'
-      ? 'فريق الدعم الفني يتابع التذكرة حالياً ⏳'
-      : 'تم استلام التذكرة وجاري فحصها 📌';
-
-    const message = `مرحباً ${ticket.subscriberName} 🛠️
-بخصوص تذكرة الدعم الفني (${ticket.title}):
-الحالة: ${statusText}
-${ticket.technicianName ? `المسؤول: ${ticket.technicianName}` : ''}
-${ticket.resolutionNotes ? `ملاحظات الحل: ${ticket.resolutionNotes}` : ''}
-
-شكراً لصبركم معنا!`;
+    const message = ticketMessage(ticket, subscribers.find(s => s.id === ticket.subscriberId), settings);
 
     const link = generateWhatsAppLink(ticket.phone, message);
     window.open(link, '_blank');

@@ -120,7 +120,7 @@ import { useTowerMonitor } from './hooks/useTowerMonitor';
 import { usePersist } from './hooks/usePersist';
 import { useRecordHandlers } from './hooks/useRecordHandlers';
 import { loanedDevicesOf } from './utils/devices';
-import { dueTasks, taskLabel } from './utils/maintenance';
+import { dueLabel, dueTasks, taskLabel } from './utils/maintenance';
 import { CASH_ALERT_HOUR, openHandovers } from './utils/cashClose';
 import { markSent as markFeedbackSent, rate as rateFeedback } from './utils/feedback';
 import { DebtModal } from './components/DebtModal';
@@ -1040,7 +1040,11 @@ export default function App() {
     setSubscribers([]);
     setPayments([]);
     setTickets([]);
-    notify('تم مسح وتفريغ كافة البيانات بنجاح! المنظومة نظيفة وجاهزة للعمل الفعلي.');
+    setExpenses([]);
+    setCashCloses([]);
+    setDevices([]);
+    setLeads([]);
+    notify('تم مسح البيانات. بقيت الأبراج والمزودون والإعدادات وحسابات الموظفين.', 'success');
   };
 
   // الجرس وتثبيت التطبيق (الرأس وصفحة «المزيد»)
@@ -1056,7 +1060,7 @@ export default function App() {
     planItems: settings.marketingPlan,
     downTowers,
     dueLeads: leads.filter(l => l.status === 'scheduled' && l.appointment && l.appointment <= todayStr()).map(l => l.name),
-    dueMaintenance: dueTasks(towerPoints, todayStr(), 0).map(d => `${d.tower.name}: ${taskLabel(d.task)}`),
+    dueMaintenance: dueTasks(towerPoints, todayStr()).map(d => `${d.tower.name}: ${taskLabel(d.task)} (${dueLabel(d.days)})`),
     openCash: new Date().getHours() >= CASH_ALERT_HOUR ? openHandovers(payments, expenses, cashCloses, todayStr()) : [],
   }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers, leads, towerPoints, payments, expenses, cashCloses]);
   const openWhatsApp = (sub: Subscriber, tab?: 'debt' | 'expired' | 'expiry') => {
@@ -1583,6 +1587,9 @@ export default function App() {
             staffUsers={staffUsers}
             towers={towerPoints}
             expenses={expenses}
+            devices={devices}
+            leads={leads}
+            cashCloses={cashCloses}
           />
         )}
         </div>
@@ -1726,6 +1733,7 @@ export default function App() {
         ticketToEdit={ticketToEdit}
         initialSubscriberId={ticketPrefillSubscriberId}
         subscribers={subscribers}
+        settings={settings}
         onSaveTicket={handleSaveTicket}
       />
 

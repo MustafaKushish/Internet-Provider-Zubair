@@ -1,4 +1,4 @@
-import type { Subscriber, SystemSettings } from '../types/isp';
+import type { Subscriber, SupportTicket, SystemSettings } from '../types/isp';
 import { formatCurrency, getDaysRemaining, getRemainingDebt } from './storage';
 import { digitsOnly, qiAmountDue, qiPayLine, qiPayReady } from './qiPay';
 import { portalLink } from './portal';
@@ -9,7 +9,7 @@ import { portalLink } from './portal';
  * - السطر الذي يحتوي متغيراً فارغاً (مثلاً لا دين، أو كي كارد غير مفعّل) يُحذف تلقائياً.
  * - النص الأصلي في DEFAULT_TEMPLATES؛ الإعدادات تحفظ فقط ما غيّره المدير.
  */
-export type TemplateKey = 'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay' | 'feedback';
+export type TemplateKey = 'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay' | 'feedback' | 'ticket';
 export type MessageTemplates = Partial<Record<TemplateKey, string>>;
 
 export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
@@ -88,6 +88,13 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
 رأيك يساعدنا على خدمتك بشكل أفضل 🙏
 
 {الشبكة}`,
+  ticket: `مرحباً {الاسم} 🛠️
+بخصوص بلاغك: {عنوان_البلاغ}
+الحالة: {حالة_البلاغ}
+المسؤول: {الفني}
+ملاحظات الحل: {ملاحظات_الحل}
+
+شكراً لصبركم معنا!`,
 };
 
 export const TEMPLATE_META: Record<TemplateKey, { label: string; hint: string; vars: string[] }> = {
@@ -98,6 +105,7 @@ export const TEMPLATE_META: Record<TemplateKey, { label: string; hint: string; v
   receipt: { label: 'وصل الدفع بالواتساب', hint: 'بعد التجديد عند اختيار «إرسال الوصل بالواتساب».', vars: ['رابط_الحساب', 'الاسم', 'الشبكة', 'المدفوع', 'الباقة', 'تاريخ_الانتهاء', 'المتبقي_بعد_الدفع', 'هاتف_الدعم', 'التذييل'] },
   credentials: { label: 'بيانات الدخول', hint: 'اسم المستخدم وكلمة المرور.', vars: ['الاسم', 'الشبكة', 'اليوزر', 'كلمة_المرور', 'الباقة', 'تاريخ_الانتهاء', 'البرج', 'التذييل'] },
   feedback: { label: 'طلب تقييم الخدمة', hint: 'بعد حل عطل أو تركيب جديد: المشترك يرد برقم من 1 إلى 5.', vars: ['الاسم', 'الشبكة', 'سبب_التقييم', 'هاتف_الدعم', 'التذييل'] },
+  ticket: { label: 'حالة بلاغ العطل', hint: 'زر الواتساب في البلاغات. سطرا المسؤول وملاحظات الحل يظهران فقط إذا كُتبا.', vars: ['الاسم', 'عنوان_البلاغ', 'حالة_البلاغ', 'الفني', 'ملاحظات_الحل', 'الشبكة', 'هاتف_الدعم', 'التذييل'] },
   qiPay: { label: 'تفاصيل التحويل بكي كارد', hint: 'زر الواتساب في نافذة «ادفع بكي كارد».', vars: ['الاسم', 'المبلغ_للتحويل', 'رقم_الاستلام', 'اسم_البطاقة', 'اليوزر', 'الشبكة', 'هاتف_الدعم'] },
 };
 
@@ -128,6 +136,15 @@ export function renderTemplate(template: string, vars: Record<string, string>): 
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+export type TicketMessageInfo = Pick<SupportTicket, 'title' | 'status' | 'technicianName' | 'resolutionNotes'>;
+
+const TICKET_STATUS_TEXT: Record<SupportTicket['status'], string> = {
+  open: 'تم استلام البلاغ وسيتم الفحص فوراً 📌',
+  in_progress: 'فريق الدعم الفني يتابع البلاغ حالياً ⏳',
+  resolved: 'تم حل المشكلة بنجاح والخدمة تعمل الآن ✅',
+  closed: 'تم إغلاق البلاغ 🔒',
+};
+
 export interface MessageExtra {
   /** المبلغ المدفوع في هذا الوصل */
   paid?: number;
@@ -135,6 +152,7 @@ export interface MessageExtra {
   suggested?: number;
   /** سطر سبب طلب التقييم (عطل أو تركيب) */
   feedbackReason?: string;
+  ticket?: TicketMessageInfo;
   installment?: { nextAmount: number; nextDate: string | null; paid: number; total: number; paidCount: number; count: number; remaining: number };
 }
 
@@ -169,6 +187,10 @@ export function messageVars(sub: Subscriber, s: SystemSettings, x: MessageExtra 
     'رقم_البطاقة': q ? digitsOnly(q.receiveNumber) : '',
     'اسم_البطاقة': q ? q.holder.trim() : '',
     'سبب_التقييم': x.feedbackReason || '',
+    'عنوان_البلاغ': x.ticket?.title || '',
+    'حالة_البلاغ': x.ticket ? TICKET_STATUS_TEXT[x.ticket.status] : '',
+    'الفني': x.ticket?.technicianName || '',
+    'ملاحظات_الحل': x.ticket?.resolutionNotes || '',
     'القسط': inst ? fmt(inst.nextAmount) : '',
     'موعد_القسط': inst?.nextDate || '',
     'المسدد': inst ? fmt(inst.paid) : '',
