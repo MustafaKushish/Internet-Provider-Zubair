@@ -5,10 +5,35 @@ import type { CashClose } from '../types/isp';
  * التطبيق يقارنه بالمطلوب حسب الوصولات ويحفظ الفرق. دوال صرفة (مختبرة).
  */
 
-/** معرّف ثابت لكل موظف ويوم: إعادة العدّ تستبدل السجل ولا تكرره */
-export const closeId = (date: string, staff: string) => `cc_${date}_${encodeURIComponent(staff.trim()).slice(0, 60)}`;
+/** بصمة 53 بت للاسم الكامل (cyrb53): قصيرة وثابتة، ولا تقصّ الأسماء العربية الطويلة */
+function nameHash(s: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    a = Math.imul(a ^ ch, 2654435761);
+    b = Math.imul(b ^ ch, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
 
-export const findClose = (closes: CashClose[], date: string, staff: string) => closes.find(c => c.id === closeId(date, staff));
+/** معرّف سجل جديد: ثابت لكل موظف ويوم (جهازان يسجلان نفس الاستلام = سجل واحد) */
+export const closeId = (date: string, staff: string) => `cc_${date}_h${nameHash(staff.trim())}`;
+
+/**
+ * استلام موظف في يوم: يُطابَق بالتاريخ والاسم الكامل لا بالمعرّف
+ * (المعرّفات القديمة كانت تقصّ الاسم، فيتشابه «محمد عبد الله» و«محمد عبد الرحمن»). عند التكرار: الأحدث.
+ */
+export function findClose(closes: CashClose[], date: string, staff: string): CashClose | undefined {
+  const name = staff.trim();
+  let best: CashClose | undefined;
+  for (const c of closes) {
+    if (c.date !== date || c.staffName.trim() !== name) continue;
+    if (!best || c.createdAt > best.createdAt) best = c;
+  }
+  return best;
+}
 
 export type DiffKind = 'exact' | 'short' | 'over';
 /** فرق أقل من 250 د.ع (فكة) يُعدّ مطابقاً */
@@ -56,6 +81,7 @@ export function monthlyShortages(closes: CashClose[], month: string): { name: st
   const m = new Map<string, { short: number; days: number }>();
   for (const c of closes) {
     if (!c.date.startsWith(month) || diffKind(c.expected, c.counted) !== 'short') continue;
+    if (findClose(closes, c.date, c.staffName) !== c) continue; // سجل مكرر لنفس اليوم: الأحدث فقط
     const e = m.get(c.staffName) || { short: 0, days: 0 };
     e.short += c.expected - c.counted;
     e.days++;

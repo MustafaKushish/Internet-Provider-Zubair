@@ -255,7 +255,7 @@ export interface SystemSettings {
   marketingDailyLimit?: number;  // حد رسائل العروض يومياً (حماية رقم الواتساب)
   qiPay?: QiPaySettings;
   /** نصوص رسائل المشتركين المعدّلة (الباقي من النص الأصلي في utils/messageTemplates.ts) */
-  messageTemplates?: Partial<Record<'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay' | 'feedback', string>>;         // استلام التحويلات على بطاقة كي كارد (رقم + QR فقط، أبداً لا CVV ولا تاريخ انتهاء)
+  messageTemplates?: Partial<Record<'expiry' | 'expired' | 'debt' | 'installment' | 'receipt' | 'credentials' | 'qiPay' | 'feedback' | 'ticket', string>>;         // استلام التحويلات على بطاقة كي كارد (رقم + QR فقط، أبداً لا CVV ولا تاريخ انتهاء)
 }
 
 /** بيانات استلام التحويل: ما يحتاجه المرسل فقط */

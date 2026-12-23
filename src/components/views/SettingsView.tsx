@@ -65,6 +65,9 @@ interface SettingsViewProps {
   onNavigateToProviders?: () => void;
   staffUsers?: StaffUser[];
   towers?: TowerPoint[];
+  devices: Device[];
+  leads: Lead[];
+  cashCloses: CashClose[];
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -83,6 +86,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   staffUsers,
   towers,
   expenses,
+  devices,
+  leads,
+  cashCloses,
 }) => {
   const [formData, setFormData] = useState<SystemSettings>({ ...settings });
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -177,6 +183,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       staffUsers: staffUsers || [],
       towers: towers || [],
       expenses: expenses || [],
+      devices,
+      leads,
+      cashCloses,
     });
   };
 
@@ -573,7 +582,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={async () => {
-              if (await appConfirm('تنبيه: هل أنت متأكد من تفريغ كافة بيانات المشتركين والوصولات للبدء من الصفر؟')) {
+              if (await appConfirm('تنبيه: سيتم مسح كل المشتركين والوصولات والبلاغات والمصاريف واستلامات الصندوق والأجهزة والمهتمين للبدء من الصفر. تبقى الأبراج والمزودون والإعدادات وحسابات الموظفين. هل أنت متأكد؟')) {
                 onResetToDemoData();
               }
             }}
@@ -581,7 +590,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <RotateCcw className="w-6 h-6 text-rose-400" />
             <span className="text-xs font-bold text-rose-300">تفريغ كافة البيانات</span>
-            <span className="text-[11px] text-slate-400">مسح كافة المشتركين والوصولات</span>
+            <span className="text-[11px] text-slate-400">مسح المشتركين والمال والبلاغات والأجهزة والمهتمين</span>
           </button>
         </div>
       </div>

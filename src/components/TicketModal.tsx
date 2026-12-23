@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useEscapeKey } from './ui/useEscapeKey';
 import { todayStr } from '../utils/dates';
-import { SupportTicket, Subscriber, IssueType, TicketPriority, TicketStatus } from '../types/isp';
+import { SupportTicket, Subscriber, SystemSettings, IssueType, TicketPriority, TicketStatus } from '../types/isp';
 import { X, Wrench, AlertTriangle, CheckCircle2, User, Phone, TowerControl, Send, ShieldAlert, FileText } from 'lucide-react';
 import { generateWhatsAppLink } from '../utils/storage';
+import { ticketMessage } from '../utils/feedback';
 import { BackButton } from './ui/BackButton';
 
 interface TicketModalProps {
@@ -11,6 +12,7 @@ interface TicketModalProps {
   onClose: () => void;
   ticketToEdit?: SupportTicket | null;
   subscribers: Subscriber[];
+  settings: SystemSettings;
   /** عند فتح بلاغ جديد من صف مشترك: يُختار هذا المشترك مسبقاً */
   initialSubscriberId?: string | null;
   onSaveTicket: (ticket: Partial<SupportTicket>) => void;
@@ -26,6 +28,7 @@ const TicketModalInner: React.FC<TicketModalProps> = ({
   ticketToEdit,
   initialSubscriberId,
   subscribers,
+  settings,
   onSaveTicket,
 }) => {
   useEscapeKey(onClose);
@@ -89,21 +92,10 @@ const TicketModalInner: React.FC<TicketModalProps> = ({
   };
 
   const handleSendWhatsAppUpdate = () => {
-    const statusArabic = status === 'resolved'
-      ? 'تم حل المشكلة بنجاح والخدمة تعمل الآن بكفاءة عالية ✅'
-      : status === 'in_progress'
-      ? 'قيد المتابعة من قبل فريق الصيانة ⏳'
-      : status === 'closed'
-      ? 'تم إغلاق البلاغ بعد التأكد من رضاكم 🔒'
-      : 'تم استلام البلاغ وسيتم الفحص فوراً 📌';
-
-    const message = `مرحباً ${subscriberName} 🛠️
-بخصوص بلاغ الصيانة والدعم الفني (${title}):
-الحالة الحالية: ${statusArabic}
-${technicianName ? `الفني المسؤول: ${technicianName}` : ''}
-${resolutionNotes ? `ملاحظات الحل: ${resolutionNotes}` : ''}
-
-شكراً لصبركم معنا!`;
+    const message = ticketMessage(
+      { subscriberId, subscriberName, phone, towerName, title, status, technicianName, resolutionNotes },
+      subscribers.find(s => s.id === subscriberId), settings,
+    );
 
     const link = generateWhatsAppLink(phone, message);
     window.open(link, '_blank');

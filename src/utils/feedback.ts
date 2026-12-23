@@ -1,5 +1,5 @@
 import type { Feedback, Subscriber, SupportTicket, SystemSettings } from '../types/isp';
-import { renderMessage } from './messageTemplates';
+import { renderMessage, type TicketMessageInfo } from './messageTemplates';
 import { diffDays } from './dates';
 
 /*
@@ -22,8 +22,15 @@ export function feedbackMessage(sub: Subscriber, s: SystemSettings, kind: 'insta
   return renderMessage('feedback', sub, s, { feedbackReason: feedbackReason(kind, ticket) });
 }
 
+type TicketContact = Pick<SupportTicket, 'subscriberId' | 'subscriberName' | 'phone' | 'towerName'>;
+
+/** رسالة حالة البلاغ (قالب «ticket»)؛ الاسم كما كُتب في البلاغ */
+export function ticketMessage(t: TicketContact & TicketMessageInfo, sub: Subscriber | undefined, s: SystemSettings): string {
+  return renderMessage('ticket', { ...(sub || subscriberStub(t)), name: t.subscriberName }, s, { ticket: t });
+}
+
 /** مشترك بلا سجل (بلاغ لمشترك محذوف): يكفي الاسم والهاتف للرسالة */
-export const subscriberStub = (t: SupportTicket): Subscriber => ({
+export const subscriberStub = (t: TicketContact): Subscriber => ({
   id: t.subscriberId, name: t.subscriberName, phone: t.phone, username: '', upstreamProvider: '', planName: '', costPrice: 0, salePrice: 0,
   paidAmount: 0, startDate: '', expiryDate: '', status: 'active', paymentStatus: 'paid', towerName: t.towerName || '', createdAt: '',
 });
