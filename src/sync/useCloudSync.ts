@@ -10,6 +10,8 @@ export interface CloudSyncSource<T extends { id: string }> {
   value: T[];
   set: Setter<T[]>;
   fromServer?: (data: any) => T;
+  /** الحفظ على الجهاز: يُستدعى فوراً مع تغييرات الخادم حتى تُحفظ مع حالة المزامنة معاً */
+  save?: (items: any[]) => void;
 }
 
 /**
@@ -21,6 +23,7 @@ export function useCloudSync(options: {
   sources: Record<CollectionName, CloudSyncSource<any>>;
   onAuthError: () => void;
   onRejected: (messages: string[]) => void;
+  onRecovered: (count: number) => void;
 }) {
   const { enabled, sources } = options;
   const [status, setStatus] = useState<SyncStatus>({ phase: 'idle', lastSyncAt: null, pending: 0 });
@@ -45,6 +48,7 @@ export function useCloudSync(options: {
             get: () => valuesRef.current[name] || [],
             set: updater => {
               valuesRef.current[name] = updater(valuesRef.current[name] || []);
+              src.save?.(valuesRef.current[name]);
               src.set(prev => updater(prev));
             },
             fromServer: src.fromServer,
@@ -55,9 +59,17 @@ export function useCloudSync(options: {
       s => setStatus(s),
       () => callbacksRef.current.onAuthError(),
       msgs => callbacksRef.current.onRejected(msgs),
+      n => callbacksRef.current.onRecovered(n),
     );
   }
   const engine = engineRef.current;
+
+  // تسجيل الحذف لحظة حدوثه (قبل المزامنة)، حتى لا يضيع إن أُغلق التطبيق مباشرة بعده
+  const values = Object.values(sources).map(s => s.value);
+  useEffect(() => {
+    if (enabled) engine.trackDeletes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, engine, ...values]);
 
   // مزامنة فورية عند التفعيل، ثم دورياً وعند عودة الاتصال أو التركيز
   useEffect(() => {
@@ -78,7 +90,6 @@ export function useCloudSync(options: {
   }, [enabled, engine]);
 
   // رفع التغييرات المحلية بعد توقف التعديل لحظة
-  const values = Object.values(sources).map(s => s.value);
   useEffect(() => {
     if (!enabled) return;
     const t = setTimeout(() => { void engine.sync(); }, DEBOUNCE_MS);

@@ -23,20 +23,11 @@ import {
 import { CashClose, Device, Lead, TowerPoint } from '../types/isp';
 // مكتبة الإكسل كبيرة؛ تُحمَّل فقط عند الاستيراد أو التصدير
 const loadXlsx = () => import('xlsx');
+import { LOCAL_KEYS, readLocal, writeLocalIfChanged } from './localDb';
 import { toLocalDateStr, todayStr, parseLocalDate, diffDays } from './dates';
 import { renderMessage, type MessageExtra } from './messageTemplates';
 
 // Clean production storage keys for شبكة أولاد كشيش لخدمات الإنترنت (البصرة - الزبير)
-const SUBSCRIBERS_KEY = 'sas_plus_subscribers_kashish_v1';
-const PAYMENTS_KEY = 'sas_plus_payments_kashish_v1';
-const TICKETS_KEY = 'sas_plus_tickets_kashish_v1';
-const PROVIDERS_KEY = 'sas_plus_providers_kashish_v1';
-const TOWERS_KEY = 'sas_plus_towers_kashish_v1';
-const EXPENSES_KEY = 'sas_plus_expenses_kashish_v1';
-const DEVICES_KEY = 'sas_plus_devices_kashish_v1';
-const LEADS_KEY = 'sas_plus_leads_kashish_v1';
-const CASH_CLOSES_KEY = 'sas_plus_cash_closes_kashish_v1';
-const SETTINGS_KEY = 'sas_plus_settings_kashish_v1';
 const ACTIVE_USER_KEY = 'sas_plus_active_user_kashish_v1';
 
 // Purge any legacy demo mock data from earlier tests
@@ -112,143 +103,35 @@ export function getDaysRemaining(expiryDate: string): number {
   return diffDays(todayStr(), expiryDate);
 }
 
-// Storage loaders for Subscribers
+// بيانات المنظومة على الجهاز (انظر localDb.ts): قراءة من الذاكرة، والحفظ في IndexedDB
 // نميّز بين "لا توجد بيانات محفوظة" (أول تشغيل) و"قائمة فارغة محفوظة عمداً" (بعد المسح)
-export function loadSubscribers(warningDays: number = 3): Subscriber[] {
-  try {
-    const raw = localStorage.getItem(SUBSCRIBERS_KEY);
-    if (raw === null) return INITIAL_SUBSCRIBERS;
-    const subs: Subscriber[] = JSON.parse(raw);
-    if (!Array.isArray(subs)) return INITIAL_SUBSCRIBERS;
-    return subs.map(s => refreshSubscriberStatus(s, warningDays));
-  } catch (e) {
-    console.error('Error loading subscribers:', e);
-    return INITIAL_SUBSCRIBERS;
-  }
+function loadList<T>(key: string, initial: T[] = []): T[] {
+  const v = readLocal<T[]>(key);
+  return Array.isArray(v) ? v : initial;
 }
+export const loadSubscribers = (warningDays: number = 3): Subscriber[] =>
+  loadList(LOCAL_KEYS.subscribers, INITIAL_SUBSCRIBERS).map(s => refreshSubscriberStatus(s, warningDays));
+export const saveSubscribers = (l: Subscriber[]) => writeLocalIfChanged(LOCAL_KEYS.subscribers, l);
+export const loadPayments = (): PaymentRecord[] => loadList(LOCAL_KEYS.payments, INITIAL_PAYMENTS);
+export const savePayments = (l: PaymentRecord[]) => writeLocalIfChanged(LOCAL_KEYS.payments, l);
+export const loadTickets = (): SupportTicket[] => loadList(LOCAL_KEYS.tickets, INITIAL_TICKETS);
+export const saveTickets = (l: SupportTicket[]) => writeLocalIfChanged(LOCAL_KEYS.tickets, l);
+export const loadProviders = (): UpstreamProvider[] => loadList(LOCAL_KEYS.providers, INITIAL_PROVIDERS);
+export const saveProviders = (l: UpstreamProvider[]) => writeLocalIfChanged(LOCAL_KEYS.providers, l);
+export const loadTowers = (): TowerPoint[] => loadList(LOCAL_KEYS.towers, INITIAL_TOWERS);
+export const saveTowers = (l: TowerPoint[]) => writeLocalIfChanged(LOCAL_KEYS.towers, l);
+export const loadExpenses = (): Expense[] => loadList<Expense>(LOCAL_KEYS.expenses);
+export const saveExpenses = (l: Expense[]) => writeLocalIfChanged(LOCAL_KEYS.expenses, l);
+export const loadDevices = (): Device[] => loadList<Device>(LOCAL_KEYS.devices);
+export const saveDevices = (l: Device[]) => writeLocalIfChanged(LOCAL_KEYS.devices, l);
+export const loadLeads = (): Lead[] => loadList<Lead>(LOCAL_KEYS.leads);
+export const saveLeads = (l: Lead[]) => writeLocalIfChanged(LOCAL_KEYS.leads, l);
+export const loadCashCloses = (): CashClose[] => loadList<CashClose>(LOCAL_KEYS.cashCloses);
+export const saveCashCloses = (l: CashClose[]) => writeLocalIfChanged(LOCAL_KEYS.cashCloses, l);
 
-export function saveSubscribers(subscribers: Subscriber[]): void {
-  try {
-    localStorage.setItem(SUBSCRIBERS_KEY, JSON.stringify(subscribers));
-  } catch (e) {
-    console.error('Error saving subscribers:', e);
-  }
-}
-
-// Storage loaders for Payments
-export function loadPayments(): PaymentRecord[] {
-  try {
-    const raw = localStorage.getItem(PAYMENTS_KEY);
-    if (raw === null) return INITIAL_PAYMENTS;
-    const payments: PaymentRecord[] = JSON.parse(raw);
-    return Array.isArray(payments) ? payments : INITIAL_PAYMENTS;
-  } catch (e) {
-    return INITIAL_PAYMENTS;
-  }
-}
-
-export function savePayments(payments: PaymentRecord[]): void {
-  try {
-    localStorage.setItem(PAYMENTS_KEY, JSON.stringify(payments));
-  } catch (e) {
-    console.error('Error saving payments:', e);
-  }
-}
-
-// Storage loaders for Tickets
-export function loadTickets(): SupportTicket[] {
-  try {
-    const raw = localStorage.getItem(TICKETS_KEY);
-    return raw ? JSON.parse(raw) : INITIAL_TICKETS;
-  } catch (e) {
-    return INITIAL_TICKETS;
-  }
-}
-
-export function saveTickets(tickets: SupportTicket[]): void {
-  try {
-    localStorage.setItem(TICKETS_KEY, JSON.stringify(tickets));
-  } catch (e) {
-    console.error('Error saving tickets:', e);
-  }
-}
-
-// Storage loaders for Providers
-export function loadProviders(): UpstreamProvider[] {
-  try {
-    const raw = localStorage.getItem(PROVIDERS_KEY);
-    return raw ? JSON.parse(raw) : INITIAL_PROVIDERS;
-  } catch (e) {
-    return INITIAL_PROVIDERS;
-  }
-}
-
-export function saveProviders(providers: UpstreamProvider[]): void {
-  try {
-    localStorage.setItem(PROVIDERS_KEY, JSON.stringify(providers));
-  } catch (e) {
-    console.error('Error saving providers:', e);
-  }
-}
-
-// Storage loaders for Towers & Transmission Points
-export function loadTowers(): TowerPoint[] {
-  try {
-    const raw = localStorage.getItem(TOWERS_KEY);
-    if (raw === null) return INITIAL_TOWERS;
-    const parsed: TowerPoint[] = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : INITIAL_TOWERS;
-  } catch (e) {
-    return INITIAL_TOWERS;
-  }
-}
-
-export function saveTowers(towers: TowerPoint[]): void {
-  try {
-    localStorage.setItem(TOWERS_KEY, JSON.stringify(towers));
-  } catch (e) {
-    console.error('Error saving towers:', e);
-  }
-}
-
-// المصاريف التشغيلية
-export function loadExpenses(): Expense[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(EXPENSES_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveExpenses(expenses: Expense[]): void {
-  try {
-    localStorage.setItem(EXPENSES_KEY, JSON.stringify(expenses));
-  } catch (e) {
-    console.error('Error saving expenses:', e);
-  }
-}
-
-// Storage loaders for Settings
-export function loadSettings(): SystemSettings {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return INITIAL_SETTINGS;
-    const parsed = JSON.parse(raw);
-    // دمج مع القيم الافتراضية حتى لا تنقص حقول أضيفت لاحقاً
-    return { ...INITIAL_SETTINGS, ...parsed };
-  } catch (e) {
-    return INITIAL_SETTINGS;
-  }
-}
-
-export function saveSettings(settings: SystemSettings): void {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  } catch (e) {
-    console.error('Error saving settings:', e);
-  }
-}
+// دمج مع القيم الافتراضية حتى لا تنقص حقول أضيفت لاحقاً
+export const loadSettings = (): SystemSettings => ({ ...INITIAL_SETTINGS, ...(readLocal<SystemSettings>(LOCAL_KEYS.settings) || {}) });
+export const saveSettings = (settings: SystemSettings) => writeLocalIfChanged(LOCAL_KEYS.settings, settings);
 
 // Storage loader for Active Logged-in Staff User
 export function loadActiveStaffUser(): StaffUser {
@@ -661,17 +544,3 @@ export function parseExcelSubscribers(file: File): Promise<Partial<Subscriber>[]
     reader.readAsArrayBuffer(file);
   });
 }
-
-// الأجهزة والمهتمون (محلياً + مزامنة)
-function loadList<T>(key: string): T[] {
-  try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
-}
-function saveList(key: string, list: unknown[]): void {
-  try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) { console.error(e); }
-}
-export const loadDevices = (): Device[] => loadList<Device>(DEVICES_KEY);
-export const saveDevices = (l: Device[]) => saveList(DEVICES_KEY, l);
-export const loadLeads = (): Lead[] => loadList<Lead>(LEADS_KEY);
-export const saveLeads = (l: Lead[]) => saveList(LEADS_KEY, l);
-export const loadCashCloses = (): CashClose[] => loadList<CashClose>(CASH_CLOSES_KEY);
-export const saveCashCloses = (l: CashClose[]) => saveList(CASH_CLOSES_KEY, l);

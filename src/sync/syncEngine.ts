@@ -1,5 +1,6 @@
 import { apiRequest, ApiError } from './api';
 import { COLLECTION_NAMES, type Collection } from '../../shared/access';
+import { LOCAL_KEYS, readLocal, writeLocal } from '../utils/localDb';
 
 /**
  * مزامنة تلقائية بين بيانات المتصفح والخادم
@@ -9,6 +10,8 @@ import { COLLECTION_NAMES, type Collection } from '../../shared/access';
  * - السحب يجلب ما تغيّر على الخادم منذ آخر رقم نسخة (cursor)
  * - التعديل المحلي غير المرفوع لا يُستبدل بنسخة الخادم (آخر تعديل هو الذي يُعتمد)
  * - البيانات تبقى محفوظة في المتصفح، فالعمل يستمر بدون إنترنت ويُرفع عند عودة الاتصال
+ * - الحذف يُرفع فقط إذا رأيناه يحدث على هذا الجهاز (`pendingDeletes`). سجل ناقص عند فتح التطبيق
+ *   بلا حذف مسجّل = ضاع من التخزين، فيُستعاد من الظل ولا يُحذف من الخادم (`recover`)
  */
 
 export type CollectionName = Collection;
@@ -19,6 +22,8 @@ type Item = { id: string; [key: string]: any };
 export interface CollectionAdapter {
   get: () => Item[];
   set: (updater: (prev: Item[]) => Item[]) => void;
+  /** حفظ القائمة على الجهاز فوراً (في نفس معاملة حالة المزامنة) */
+  save?: (items: Item[]) => void;
   /** تحويل البيانات القادمة من الخادم (مثلاً إعادة حساب حالة المشترك) */
   fromServer?: (data: any) => Item;
 }
@@ -36,6 +41,8 @@ interface PersistedState {
   epoch: string | null;
   cursor: number;
   initialized: boolean;
+  /** بيانات نُقلت من تخزين ممتلئ: تُراجع كلها مع الخادم مرة واحدة قبل أي رفع */
+  verify?: boolean;
   shadow: Record<string, Record<string, string>>;
 }
 
@@ -57,7 +64,6 @@ interface PushResult {
   current?: ServerRecord | null;
 }
 
-const STATE_KEY = 'sas_plus_sync_state_v1';
 const PUSH_CHUNK = 20;
 
 /** JSON بترتيب مفاتيح ثابت حتى تكون المقارنة موثوقة */
@@ -86,14 +92,8 @@ function emptyState(): PersistedState {
 }
 
 function loadState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STATE_KEY);
-    if (!raw) return emptyState();
-    const s = JSON.parse(raw);
-    return { ...emptyState(), ...s, shadow: s.shadow || {} };
-  } catch {
-    return emptyState();
-  }
+  const s = readLocal<Partial<PersistedState>>(LOCAL_KEYS.syncState);
+  return { ...emptyState(), ...s, shadow: s?.shadow || {} };
 }
 
 type Op = { id: string; item: Item | null };
@@ -130,14 +130,77 @@ export class SyncEngine {
     private onStatus: (s: SyncStatus) => void,
     private onAuthError: () => void,
     private onRejected: (messages: string[]) => void,
+    private onRecovered: (count: number) => void = () => {},
   ) {}
 
   private save() {
-    try {
-      localStorage.setItem(STATE_KEY, JSON.stringify(this.state));
-    } catch {
-      // مساحة التخزين ممتلئة أو غير متاحة؛ تُعاد المزامنة الكاملة لاحقاً
+    writeLocal(LOCAL_KEYS.syncState, this.state);
+  }
+
+  /** ما حذفه المستخدم على هذا الجهاز ولم يُرفع بعد (محفوظ، فيبقى بعد إعادة فتح التطبيق) */
+  private deletes = new Map<CollectionName, Set<string>>(
+    Object.entries(readLocal<Record<string, string[]>>(LOCAL_KEYS.pendingDeletes) || {}).map(([c, ids]) => [c as CollectionName, new Set(ids)]),
+  );
+  private recovered = false;
+
+  /**
+   * يُستدعى بعد كل تغيير محلي وقبل كل رفع. في المرة الأولى بعد فتح التطبيق: السجلات الناقصة بلا حذف مسجّل
+   * ضاعت من التخزين وتُستعاد. بعدها: كل نقص جديد هو حذف قام به المستخدم.
+   */
+  trackDeletes() {
+    if (!this.recovered) { this.recovered = true; this.recover(); }
+    let changed = false;
+    for (const c of COLLECTIONS) {
+      const shadow = this.shadowOf(c);
+      const local = new Set(this.adapters()[c].get().map(it => it.id));
+      const known = this.deletes.get(c);
+      for (const id of known || []) if (local.has(id) || !(id in shadow)) { known!.delete(id); changed = true; }
+      for (const id of Object.keys(shadow)) {
+        if (local.has(id) || known?.has(id)) continue;
+        if (!this.deletes.has(c)) this.deletes.set(c, new Set());
+        this.deletes.get(c)!.add(id);
+        changed = true;
+      }
     }
+    if (changed) writeLocal(LOCAL_KEYS.pendingDeletes, Object.fromEntries([...this.deletes].map(([c, ids]) => [c, [...ids]])));
+  }
+
+  /** مشتركون لهم وصولات لم تصل للخادم بعد: نسختهم المحلية هي الصحيحة دائماً */
+  private unsentPayers(): Set<string> {
+    const shadow = this.shadowOf('payments');
+    return new Set(this.adapters().payments.get().filter(p => !(p.id in shadow)).map(p => String(p.subscriberId)));
+  }
+
+  private recover() {
+    const adapters = this.adapters();
+    const lost = new Map<CollectionName, string[]>();
+    for (const c of COLLECTIONS) {
+      const local = new Set(adapters[c].get().map(it => it.id));
+      const ids = Object.keys(this.shadowOf(c)).filter(id => !local.has(id) && !this.deletes.get(c)?.has(id));
+      if (ids.length) lost.set(c, ids);
+    }
+    if (!lost.size) return;
+    // وصولات ناقصة = حفظ البيانات فشل بعد حفظ حالة المزامنة، فقد تكون بقية السجلات قديمة أيضاً
+    const stale = lost.has('payments');
+    const unsent = this.unsentPayers();
+    let count = 0;
+    for (const c of COLLECTIONS) {
+      const shadow = this.shadowOf(c);
+      const ad = adapters[c];
+      const ids = [...(lost.get(c) || [])];
+      if (stale) {
+        for (const it of ad.get()) {
+          if (it.id in shadow && canonical(c, it) !== shadow[it.id] && !(c === 'subscribers' && unsent.has(it.id))) ids.push(it.id);
+        }
+      }
+      const ops = ids.map((id): Op => {
+        const data = JSON.parse(shadow[id]);
+        return { id, item: ad.fromServer ? ad.fromServer(data) : data };
+      });
+      if (ops.length) ad.set(prev => applyOps(prev, ops));
+      count += ops.length;
+    }
+    this.onRecovered(count);
   }
 
   private setStatus(patch: Partial<SyncStatus>) {
@@ -186,6 +249,8 @@ export class SyncEngine {
         if (!this.state.initialized) {
           await this.initialSync();
         } else {
+          this.trackDeletes();
+          if (this.state.verify) await this.pull(true);
           await this.push();
           await this.pull();
         }
@@ -265,8 +330,9 @@ export class SyncEngine {
     await this.push();
   }
 
-  private async pull() {
-    const { epoch, records, cursor } = await this.fetchAll(this.state.cursor);
+  /** verify: يراجع كل سجلات الخادم، وعند تعارض مع نسخة محلية قديمة تُعتمد نسخة الخادم */
+  private async pull(verify = false) {
+    const { epoch, records, cursor } = await this.fetchAll(verify ? 0 : this.state.cursor);
     if (this.state.epoch && epoch && epoch !== this.state.epoch) {
       // قاعدة البيانات على الخادم أُعيد إنشاؤها: نبدأ من جديد
       this.state = emptyState();
@@ -274,15 +340,19 @@ export class SyncEngine {
       await this.initialSync();
       return;
     }
-    this.applyRemote(records);
+    // لا جديد: لا داعي لإعادة كتابة حالة المزامنة كل 15 ثانية
+    if (!verify && !records.length && cursor === this.state.cursor && this.state.epoch) return;
+    this.applyRemote(records, verify);
+    delete this.state.verify;
     this.state.cursor = Math.max(this.state.cursor, cursor);
     this.state.epoch = epoch || this.state.epoch;
     this.save();
   }
 
-  private applyRemote(records: ServerRecord[]) {
+  private applyRemote(records: ServerRecord[], preferServer = false) {
     if (!records.length) return;
     const adapters = this.adapters();
+    const unsent = preferServer ? this.unsentPayers() : null;
     for (const c of COLLECTIONS) {
       const own = records.filter(r => r.collection === c);
       if (!own.length) continue;
@@ -293,7 +363,10 @@ export class SyncEngine {
       for (const r of own) {
         const li = local.get(r.id);
         // تعديل محلي لم يُرفع بعد يبقى كما هو وسيُرفع في الدورة القادمة
-        const pending = li ? canonical(c, li) !== shadow[r.id] : shadow[r.id] !== undefined;
+        let pending = li ? canonical(c, li) !== shadow[r.id] : shadow[r.id] !== undefined;
+        // الخادم تغيّر عما نعرفه والنسخة المحلية مختلفة: نسخة الخادم أحدث، إلا لمشترك له وصل لم يُرفع
+        if (pending && li && unsent && !(c === 'subscribers' && unsent.has(r.id))
+          && (r.deleted ? undefined : canonical(c, r.data)) !== shadow[r.id]) pending = false;
         if (r.deleted) {
           delete shadow[r.id];
           if (!pending || !li) ops.push({ id: r.id, item: null });
