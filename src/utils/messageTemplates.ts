@@ -146,6 +146,8 @@ const TICKET_STATUS_TEXT: Record<SupportTicket['status'], string> = {
 };
 
 export interface MessageExtra {
+  /** رسالة يرسلها الفني: الأسطر التي فيها مبلغ تُحذف */
+  hideMoney?: boolean;
   /** المبلغ المدفوع في هذا الوصل */
   paid?: number;
   brokenPromise?: string | null;
@@ -156,12 +158,14 @@ export interface MessageExtra {
   installment?: { nextAmount: number; nextDate: string | null; paid: number; total: number; paidCount: number; count: number; remaining: number };
 }
 
+const MONEY_VARS = ['سعر_التجديد', 'الدين', 'المبلغ_المطلوب', 'الدفعة_المقترحة', 'المدفوع', 'المتبقي_بعد_الدفع', 'المبلغ_للتحويل', 'القسط', 'المسدد', 'إجمالي_الاتفاق', 'المتبقي'];
+
 export function messageVars(sub: Subscriber, s: SystemSettings, x: MessageExtra = {}): Record<string, string> {
   const fmt = (n: number) => formatCurrency(n, s.currency);
   const debt = getRemainingDebt(sub);
   const q = qiPayReady(s) ? s.qiPay : null;
   const inst = x.installment;
-  return {
+  const vars: Record<string, string> = {
     'الاسم': sub.name,
     'الشبكة': s.ispName,
     'الباقة': sub.planName,
@@ -199,6 +203,8 @@ export function messageVars(sub: Subscriber, s: SystemSettings, x: MessageExtra 
     'عدد_الأقساط': inst ? String(inst.count) : '',
     'المتبقي': inst ? fmt(inst.remaining) : '',
   };
+  if (x.hideMoney) for (const k of MONEY_VARS) vars[k] = '';
+  return vars;
 }
 
 export const templateText = (key: TemplateKey, s: Pick<SystemSettings, 'messageTemplates'>) =>

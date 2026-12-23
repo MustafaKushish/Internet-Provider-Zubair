@@ -21,6 +21,16 @@ describe('message templates', () => {
     expect(m.endsWith('للدعم: 0771')).toBe(true);
     expect(renderMessage('expiry', { ...sub, paidAmount: 10000 }, settings)).toContain('متبقٍ من الدورة الحالية: 25,000 د.ع');
   });
+  it('technician messages contain no amount', () => {
+    const owing = { ...sub, paidAmount: 0 };
+    for (const t of ['expiry', 'expired'] as const) {
+      expect(reminderMessage(owing, t, settings, [])).toContain('د.ع');
+      const m = reminderMessage(owing, t, settings, [], { hideMoney: true });
+      expect(m).toContain('علي');
+      expect(m).not.toMatch(/د\.ع|35,000/);
+    }
+    for (const m of Object.values(getWhatsAppTemplates(owing, settings, { hideMoney: true }))) expect(m).not.toMatch(/د\.ع|35,000/);
+  });
   it('debt: promise and suggested-payment lines only when given', () => {
     const owing = { ...sub, paidAmount: 0 };
     expect(reminderMessage(owing, 'debt', settings, [])).not.toContain('وعدك');

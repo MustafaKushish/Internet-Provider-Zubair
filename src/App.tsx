@@ -75,7 +75,7 @@ import {
 // Components & Modals
 import { Header, SubNav, TAB_ORDER } from './components/Header';
 import { useDeviceActions } from './hooks/useDeviceActions';
-import { canAccessTab, canUseAdvisor } from '../shared/access';
+import { canAccessTab, canSeeMoney, canUseAdvisor } from '../shared/access';
 import { AdvisorFab } from './components/AdvisorFab';
 import { PoweredBy } from './components/PoweredBy';
 import { ViewLoader } from './components/ui/ViewLoader';
@@ -663,6 +663,7 @@ export default function App() {
     subId: string,
     renewalData: RenewalInput & { sendWhatsAppReceipt: boolean }
   ) => {
+    if (!canSeeMoney(currentUser.role)) return;
     const sub = subscribers.find(s => s.id === subId);
     if (!sub) return;
     const claim = claimToRenew?.subscriberId === subId ? claimToRenew : null;
@@ -1438,6 +1439,7 @@ export default function App() {
 
         {safeActiveTab === 'reminders' && (
           <RemindersView
+            showMoney={canSeeMoney(currentUser.role)}
             subscribers={activeSubscribers}
             settings={settings}
             payments={payments}
@@ -1572,11 +1574,12 @@ export default function App() {
         {safeActiveTab === 'towers' && (
           <TowersView
             subscribers={activeSubscribers}
-            payments={payments}
+            payments={canSeeMoney(currentUser.role) ? payments : []}
             expenses={canEditTowers ? expenses : []}
             towers={towerPoints}
             settings={settings}
             canEdit={canEditTowers}
+            showMoney={canSeeMoney(currentUser.role)}
             onAddTower={() => {
               setTowerToEdit(null);
               setIsTowerModalOpen(true);
@@ -1782,6 +1785,7 @@ export default function App() {
         subscriber={subscriberForWhatsApp}
         settings={settings}
         defaultTab={whatsAppDefaultTab}
+        showMoney={canSeeMoney(currentUser.role)}
       />
 
       <QiPayHost settings={settings} />

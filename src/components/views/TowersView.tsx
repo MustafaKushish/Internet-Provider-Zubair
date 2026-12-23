@@ -21,6 +21,8 @@ interface TowersViewProps {
   towers: TowerPoint[];
   settings: SystemSettings;
   canEdit: boolean;
+  /** false = الفني: بلا إيراد وربح وديون */
+  showMoney: boolean;
   onAddTower: () => void;
   onEditTower: (tower: TowerPoint) => void;
   onDeleteTower: (tower: TowerPoint, moveSubscribersTo: string) => void;
@@ -53,6 +55,7 @@ export const TowersView: React.FC<TowersViewProps> = ({
   towers,
   settings,
   canEdit,
+  showMoney,
   onAddTower,
   onEditTower,
   onDeleteTower,
@@ -148,7 +151,7 @@ export const TowersView: React.FC<TowersViewProps> = ({
             </div>
             <div>
               <h1 className="text-lg font-bold text-white">الأبراج ونقاط البث</h1>
-              <p className="text-xs text-slate-400 mt-0.5">إضافة الأبراج الجديدة وإزالة المفككة، وربط المشتركين ومقارنة الأرباح بين الأبراج</p>
+              <p className="text-xs text-slate-400 mt-0.5">{showMoney ? 'إضافة الأبراج الجديدة وإزالة المفككة، وربط المشتركين ومقارنة الأرباح بين الأبراج' : 'حالة الأبراج ومشتركوها وصيانتها'}</p>
             </div>
           </div>
           {canEdit && (
@@ -163,7 +166,7 @@ export const TowersView: React.FC<TowersViewProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-800/80">
+        <div className={`grid grid-cols-2 ${showMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3 pt-3 border-t border-slate-800/80`}>
           <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
             <span className="text-slate-400 block text-[10px] font-semibold">الأبراج المسجلة</span>
             <span className="text-base font-bold text-cyan-400">{registered.length}</span>
@@ -180,12 +183,14 @@ export const TowersView: React.FC<TowersViewProps> = ({
               {bestCount && bestCount.subscribers > 0 ? `${bestCount.name} (${bestCount.subscribers})` : '—'}
             </span>
           </div>
+          {showMoney && (
           <div className="bg-emerald-950/20 border border-emerald-900/50 rounded-2xl p-3 min-w-0">
             <span className="text-emerald-300 block text-[10px] font-semibold">الأعلى ربحاً (شهرياً متوقع)</span>
             <span className="text-sm font-bold text-emerald-400 truncate block">
               {bestProfit && bestProfit.monthlyProfit > 0 ? `${bestProfit.name} (${money(bestProfit.monthlyProfit)})` : '—'}
             </span>
           </div>
+          )}
         </div>
       </div>
 
@@ -240,6 +245,7 @@ export const TowersView: React.FC<TowersViewProps> = ({
                 className="w-full sm:w-48 bg-slate-950 border border-slate-700 rounded-lg pr-8 pl-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
               />
             </div>
+            {showMoney && (
             <div className="flex gap-1 overflow-x-auto">
               {SORTS.map(s => (
                 <button
@@ -252,20 +258,25 @@ export const TowersView: React.FC<TowersViewProps> = ({
                 </button>
               ))}
             </div>
+            )}
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-right min-w-[860px]">
+          <table className={`w-full text-xs text-right ${showMoney ? 'min-w-[860px]' : 'min-w-[34rem]'}`}>
             <thead className="bg-slate-800/60 text-slate-400">
               <tr>
                 <th className="py-2.5 px-3 w-8">#</th>
                 <th className="py-2.5 px-3">البرج</th>
                 <th className="py-2.5 px-3">المشتركون</th>
+                {showMoney && (
+                  <>
                 <th className="py-2.5 px-3">الإيراد الشهري المتوقع</th>
                 <th className="py-2.5 px-3">الربح الشهري المتوقع</th>
                 <th className="py-2.5 px-3">المقبوض هذا الشهر</th>
                 <th className="py-2.5 px-3">الديون</th>
+                  </>
+                )}
                 <th className="py-2.5 px-3 text-center">إجراءات</th>
               </tr>
             </thead>
@@ -317,6 +328,8 @@ export const TowersView: React.FC<TowersViewProps> = ({
                         );
                       })()}
                     </td>
+                    {showMoney && (
+                      <>
                     <td className="py-3 px-3 font-mono">{money(s.monthlyRevenue)}</td>
                     <td className="py-3 px-3 font-mono font-bold text-emerald-400">
                       <TrendingUp className="w-3 h-3 inline ml-1" />{money(s.monthlyProfit)}
@@ -329,6 +342,8 @@ export const TowersView: React.FC<TowersViewProps> = ({
                     </td>
                     <td className="py-3 px-3 font-mono text-cyan-300"><Wallet className="w-3 h-3 inline ml-1" />{money(s.collectedThisMonth)}</td>
                     <td className={`py-3 px-3 font-mono ${s.debts > 0 ? 'text-rose-400 font-bold' : 'text-slate-500'}`}>{money(s.debts)}</td>
+                      </>
+                    )}
                     <td className="py-3 px-3">
                       <div className="flex items-center justify-center gap-1">
                         {s.subscribers > 0 && (
@@ -369,18 +384,20 @@ export const TowersView: React.FC<TowersViewProps> = ({
               })}
               {visible.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={showMoney ? 8 : 4} className="py-12 text-center text-slate-400">
                     <TowerControl className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-                    {towers.length === 0 ? 'لا توجد أبراج بعد. أضف أول برج من الزر بالأعلى.' : 'لا يوجد برج مطابق للبحث.'}
+                    {towers.length === 0 ? !canEdit ? 'لا توجد أبراج بعد.' : 'لا توجد أبراج بعد. أضف أول برج من الزر بالأعلى.' : 'لا يوجد برج مطابق للبحث.'}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+        {showMoney && (
         <p className="px-4 py-2.5 text-[10px] text-slate-500 border-t border-slate-800">
           المتوقع = رسوم وكلفة شهر واحد لكل مشتركي البرج (عدا الموقوفين)، أي ما يربحه البرج إذا جدد الجميع. المقبوض هذا الشهر = الوصولات المسجلة منذ بداية الشهر.
         </p>
+        )}
       </div>
 
       {/* Delete / move dialog */}

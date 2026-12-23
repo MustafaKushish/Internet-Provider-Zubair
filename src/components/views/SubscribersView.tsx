@@ -312,6 +312,7 @@ export const SubscribersView: React.FC<SubscribersViewProps> = ({
         <div className={`${filtersOpen ? 'flex' : 'hidden'} md:flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80 text-xs`}>
           <div className="flex flex-wrap items-center gap-3">
             {/* Payment status filter (Paid, Pending, Overdue) */}
+            {currentUser?.role !== 'technician' && (
             <div className="flex items-center gap-1">
               <span className="text-slate-400">حالة الدفع:</span>
               <select
@@ -325,6 +326,7 @@ export const SubscribersView: React.FC<SubscribersViewProps> = ({
                 <option value="overdue">متأخر ومستحق</option>
               </select>
             </div>
+            )}
 
             {/* Provider filter */}
             <div className="flex items-center gap-1">
@@ -379,7 +381,7 @@ export const SubscribersView: React.FC<SubscribersViewProps> = ({
               >
                 <option value="name">الاسم (أ - ي)</option>
                 <option value="expiry">الأقرب انتهاءً / الأكثر تأخراً</option>
-                <option value="debt">الأكبر ديناً</option>
+                {currentUser?.role !== 'technician' && <option value="debt">الأكبر ديناً</option>}
                 <option value="newest">الأحدث إضافة</option>
               </select>
             </div>
