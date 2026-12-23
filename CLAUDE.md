@@ -96,6 +96,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 - `src/sync/` — offline-first sync: local data + shadow copy, push diffs / pull by cursor to `/api/sync`. Deletes are pushed only when seen
   happening on this device (`trackDeletes`, stored in `pendingDeletes`); a record missing at app start without that is restored from the shadow
   (`recover`), never deleted on the server.
+  `/api/sync` returns `cols` (collections this role may see); a device whose stored `cols` lacks one pulls everything once, because its cursor already
+  passed those records (new collection after an app update, or office login after a technician).
 - `worker/sequence.ts` — receipt/ticket numbering and receipt lookups through two partial expression indexes. The query must repeat the index
   expression and `collection = 'payments'` literally; `worker/__tests__/sequence.test.ts` checks the query plans with `node:sqlite`. The schema is
   created only when its hash (`SCHEMA_TAG`, meta `schema`) changed, so a normal request costs one query for it (limit 50 per request).
@@ -114,6 +116,10 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   «بلّغ عن عطل» on the portal → `POST /api/public/account/:id/:sig/ticket` (one open ticket at a time, max 3/day) creates the ticket
   server-side via `writeServerRecord` (same version counter as sync, audit «صفحة المشترك») and `sendLiveAlert` pushes the office
   (meta `live_alert`, shown by the digest until `until`; no subscriber name on the lock screen).
+- «دفعت المبلغ» on the portal (Qi section) → `POST /api/public/account/:id/:sig/paid` creates a `payClaims` record (`PayClaim`; one open at a time, max 3/day, push without
+  name or amount). It is only a notice: **no debt changes until the office confirms** in `PayClaimsCard` (above both home views, bell kind `claim`). Pure `utils/payClaims.ts`:
+  amount ≤ debt → `handleAddPayment`, more → `QuickRenewModal` with `received`; receipt id is fixed (`claimReceiptId`), so two devices confirming one claim give one receipt.
+  Hidden from technicians; in sync, undo, backups and restore. The portal shows the latest claim's status.
 - Tower monitoring: `TowerPoint.monitorHost` (private IPv4). The Windows app (`desktop/probe.js`, bridge `checkHosts`, app 1.2.0) does a
   TCP probe (port 80, then 8291; connect or refused = alive). `hooks/useTowerMonitor` checks every 2 min, pure `utils/towerMonitor.ts`
   (`applyCheck`: down only after 2 failed checks), notify + bell group `tower`, chip in `TowersView`. On change it POSTs

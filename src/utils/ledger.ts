@@ -23,6 +23,7 @@ export interface RenewalInput {
   paymentMethod: PaymentMethod;
   notes: string;
   promotion?: Promotion | null; // عرض مختار (يُتجاهل إن لم يكن صالحاً لهذا التجديد)
+  paymentId?: string;           // معرّف ثابت للوصل (تأكيد بلاغ دفع من جهازين = وصل واحد)
   bonusDays?: number;           // مكافأة دعوة الأصدقاء: أيام مجانية تُضاف لتاريخ الانتهاء
 }
 
@@ -76,7 +77,7 @@ export function buildRenewal(sub: Subscriber, payments: PaymentRecord[], input: 
   }, ctx.warningDays);
 
   const payment: PaymentRecord = {
-    id: uid('pay'),
+    id: input.paymentId || uid('pay'),
     receiptNumber: nextReceiptNumber(payments, today),
     subscriberId: sub.id,
     subscriberName: sub.name,
@@ -106,7 +107,7 @@ export function buildPayment(sub: Subscriber, payments: PaymentRecord[], data: P
   const date = data.date || ctx.today || todayStr();
   const updatedSub = refreshSubscriberStatus({ ...sub, paidAmount: sub.paidAmount + amount, lastPaymentDate: date }, ctx.warningDays);
   const payment: PaymentRecord = {
-    id: uid('pay'),
+    id: data.id || uid('pay'),
     receiptNumber: nextReceiptNumber(payments, date),
     subscriberId: sub.id,
     subscriberName: sub.name,

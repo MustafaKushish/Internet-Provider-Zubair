@@ -43,6 +43,8 @@ interface PersistedState {
   initialized: boolean;
   /** بيانات نُقلت من تخزين ممتلئ: تُراجع كلها مع الخادم مرة واحدة قبل أي رفع */
   verify?: boolean;
+  /** المجموعات التي سُحبت حتى الآن (حسب دور المستخدم ونسخة التطبيق) */
+  cols?: string[];
   shadow: Record<string, Record<string, string>>;
 }
 
@@ -299,20 +301,22 @@ export class SyncEngine {
     return res;
   }
 
-  private async fetchAll(since: number): Promise<{ epoch: string; records: ServerRecord[]; cursor: number }> {
+  private async fetchAll(since: number): Promise<{ epoch: string; records: ServerRecord[]; cursor: number; cols?: string[] }> {
     const all: ServerRecord[] = [];
     let cursor = since;
     let epoch = '';
+    let cols: string[] | undefined;
     for (;;) {
-      const res = await this.request<{ epoch: string; records: ServerRecord[]; cursor: number; hasMore: boolean }>(
+      const res = await this.request<{ cols?: string[]; epoch: string; records: ServerRecord[]; cursor: number; hasMore: boolean }>(
         `/api/sync?since=${cursor}`,
       );
       epoch = res.epoch;
+      cols = res.cols?.filter(c => (COLLECTIONS as string[]).includes(c));
       all.push(...res.records);
       cursor = res.cursor;
       if (!res.hasMore) break;
     }
-    return { epoch, records: all, cursor };
+    return { epoch, records: all, cursor, cols };
   }
 
   /**
@@ -321,10 +325,10 @@ export class SyncEngine {
    * - الخادم فيه بيانات → تحل محل البيانات المحلية
    */
   private async initialSync() {
-    const { epoch, records, cursor } = await this.fetchAll(0);
+    const { epoch, records, cursor, cols } = await this.fetchAll(0);
     const live = records.filter(r => !r.deleted);
     const adapters = this.adapters();
-    this.state = { epoch, cursor, initialized: true, shadow: {} };
+    this.state = { epoch, cursor, cols, initialized: true, shadow: {} };
 
     if (live.length > 0) {
       // الأحدث أولاً كما تعرضه المنظومة
@@ -349,7 +353,7 @@ export class SyncEngine {
 
   /** verify: يراجع كل سجلات الخادم، وعند تعارض مع نسخة محلية قديمة تُعتمد نسخة الخادم */
   private async pull(verify = false) {
-    const { epoch, records, cursor } = await this.fetchAll(verify ? 0 : this.state.cursor);
+    let { epoch, records, cursor, cols } = await this.fetchAll(verify ? 0 : this.state.cursor);
     if (this.state.epoch && epoch && epoch !== this.state.epoch) {
       // قاعدة البيانات على الخادم أُعيد إنشاؤها: نبدأ من جديد
       this.state = emptyState();
@@ -357,10 +361,15 @@ export class SyncEngine {
       await this.initialSync();
       return;
     }
+    // مجموعة جديدة على هذا الجهاز (تحديث التطبيق أو مستخدم بصلاحية أوسع): المؤشر تجاوز سجلاتها القديمة، فنسحب الكل مرة واحدة
+    const newCols = !!cols?.some(c => !this.state.cols?.includes(c));
+    if (newCols && !verify) ({ epoch, records, cursor, cols } = await this.fetchAll(0));
+    const sameCols = !cols || (!newCols && cols.length === this.state.cols?.length);
     // لا جديد: لا داعي لإعادة كتابة حالة المزامنة كل 15 ثانية
-    if (!verify && !records.length && cursor === this.state.cursor && this.state.epoch) return;
+    if (!verify && sameCols && !records.length && cursor === this.state.cursor && this.state.epoch) return;
     this.applyRemote(records, verify);
     delete this.state.verify;
+    if (cols) this.state.cols = cols;
     this.state.cursor = Math.max(this.state.cursor, cursor);
     this.state.epoch = epoch || this.state.epoch;
     this.save();

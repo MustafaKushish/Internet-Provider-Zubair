@@ -16,6 +16,7 @@ import {
   Device,
   Lead,
   CashClose,
+  PayClaim,
   InstallmentPlan,
   UserRole
 } from './types/isp';
@@ -48,6 +49,8 @@ import {
   saveLeads,
   loadCashCloses,
   saveCashCloses,
+  loadPayClaims,
+  savePayClaims,
   getRemainingDebt,
   getDaysRemaining,
   refreshSubscriberStatus,
@@ -94,6 +97,8 @@ import { ProviderModal } from './components/ProviderModal';
 import { TowerModal } from './components/TowerModal';
 import { ForcePasswordChange } from './components/ForcePasswordChange';
 import { SyncStatusBadge } from './components/SyncStatusBadge';
+import { PayClaimsCard } from './components/PayClaimsCard';
+import { claimReceiptId, claimRoute, closeClaim, openClaims } from './utils/payClaims';
 import { mergeMaintenanceDone } from '../shared/maintenance';
 import { StorageWarning } from './components/StorageWarning';
 import { QuickSearch } from './components/QuickSearch';
@@ -146,6 +151,7 @@ export default function App() {
   const [devices, setDevices] = useState<Device[]>(loadDevices);
   const [leads, setLeads] = useState<Lead[]>(loadLeads);
   const [cashCloses, setCashCloses] = useState<CashClose[]>(loadCashCloses);
+  const [payClaims, setPayClaims] = useState<PayClaim[]>(loadPayClaims);
   /** فتح التسويق مباشرة على حملة (من لوحة المؤشرات) */
   const [marketingSegment, setMarketingSegment] = useState<'lost' | undefined>(undefined);
 
@@ -199,6 +205,8 @@ export default function App() {
 
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
   const [subscriberToRenew, setSubscriberToRenew] = useState<Subscriber | null>(null);
+  /** بلاغ «دفعت» يُؤكَّد الآن بالتجديد */
+  const [claimToRenew, setClaimToRenew] = useState<PayClaim | null>(null);
 
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [subscriberForWhatsApp, setSubscriberForWhatsApp] = useState<Subscriber | null>(null);
@@ -347,6 +355,7 @@ export default function App() {
   usePersist(devices, saveDevices);
   usePersist(leads, saveLeads);
   usePersist(cashCloses, saveCashCloses);
+  usePersist(payClaims, savePayClaims);
 
   // ---------- المزامنة مع الخادم ----------
   const settingsAsList = useMemo(() => [{ ...settings, id: 'main' }], [settings]);
@@ -368,6 +377,7 @@ export default function App() {
       devices: { value: devices, set: setDevices, save: saveDevices },
       leads: { value: leads, set: setLeads, save: saveLeads },
       cashCloses: { value: cashCloses, set: setCashCloses, save: saveCashCloses },
+      payClaims: { value: payClaims, set: setPayClaims, save: savePayClaims },
       settings: {
         value: settingsAsList,
         save: ([main]: any[]) => {
@@ -460,8 +470,8 @@ export default function App() {
   // التراجع عن العمليات: للمدير فقط (begin يُستدعى في أول كل عملية تغيّر البيانات)
   const { begin: beginUndo, undo: handleUndo, last: lastUndo, count: undoCount } = useUndo({
     enabled: currentUser.role === 'admin' && !isLocked,
-    state: { subscribers, payments, tickets, providers, towers: towerPoints, expenses, devices, leads, cashCloses },
-    setters: { subscribers: setSubscribers, payments: setPayments, tickets: setTickets, providers: setProviders, towers: setTowerPoints, expenses: setExpenses, devices: setDevices, leads: setLeads, cashCloses: setCashCloses },
+    state: { subscribers, payments, tickets, providers, towers: towerPoints, expenses, devices, leads, cashCloses, payClaims },
+    setters: { subscribers: setSubscribers, payments: setPayments, tickets: setTickets, providers: setProviders, towers: setTowerPoints, expenses: setExpenses, devices: setDevices, leads: setLeads, cashCloses: setCashCloses, payClaims: setPayClaims },
     by: currentUser.name,
   });
 
@@ -655,8 +665,11 @@ export default function App() {
   ) => {
     const sub = subscribers.find(s => s.id === subId);
     if (!sub) return;
+    const claim = claimToRenew?.subscriberId === subId ? claimToRenew : null;
+    if (claim && claimBooked(claim)) return;
     beginUndo(`تجديد اشتراك ${sub.name}`);
-    const { updatedSub, payment } = buildRenewal(sub, payments, renewalData, ledgerCtx());
+    const { updatedSub, payment } = buildRenewal(sub, payments, claim ? { ...renewalData, paymentId: claimReceiptId(claim.id) } : renewalData, ledgerCtx());
+    if (claim) setPayClaims(prev => closeClaim(prev, claim.id, 'confirmed', currentUser.name));
     setPayments(prev => [payment, ...prev]);
     // مكافأة دعوة الأصدقاء طُبّقت في هذا التجديد: نعلّم المدعوين حتى لا تُمنح مرتين
     const rewardedIds = new Set(payment.bonusDays ? pendingReferrals(sub, subscribers).map(s => s.id) : []);
@@ -669,6 +682,45 @@ export default function App() {
         window.open(link, '_blank');
       }, 500);
     }
+  };
+
+  // بلاغات «دفعت» من صفحة المشترك: الوصل يُنشأ عند التأكيد فقط
+  /** البلاغ أُغلق أو له وصل (أكّده جهاز آخر): لا يُسجَّل مرتين */
+  const claimBooked = (claim: PayClaim): boolean => {
+    const booked = payments.some(p => p.id === claimReceiptId(claim.id));
+    if (!booked && payClaims.some(c => c.id === claim.id && c.status === 'open')) return false;
+    if (booked) setPayClaims(prev => closeClaim(prev, claim.id, 'confirmed', currentUser.name));
+    notify('هذا البلاغ عولج من قبل.', 'info');
+    return true;
+  };
+
+  const handleClaimReceived = async (claim: PayClaim, sub: Subscriber) => {
+    if (currentUser.role === 'technician' || claimBooked(claim)) return;
+    if (claimRoute(claim.amount, getRemainingDebt(sub)) === 'renewal') {
+      setClaimToRenew(claim);
+      setSubscriberToRenew(sub);
+      setIsRenewModalOpen(true);
+      return;
+    }
+    if (!(await appConfirm(`هل وصل مبلغ ${formatCurrency(claim.amount, settings.currency)} من ${sub.name} في سوبر كي؟\nسيُسجَّل بوصل ويُخصم من دينه.`, { title: 'تأكيد الدفعة', confirmLabel: 'نعم، وصل', danger: false }))) return;
+    confirmClaimRef.current(claim.id);
+  };
+
+  // بعد نافذة التأكيد: نقرأ أحدث البيانات (قد تكون المزامنة غيّرتها أثناء انتظار الجواب)
+  const confirmClaimRef = React.useRef<(id: string) => void>(() => {});
+  confirmClaimRef.current = (id) => {
+    const claim = payClaims.find(c => c.id === id && c.status === 'open');
+    const sub = claim && subscribers.find(s => s.id === claim.subscriberId);
+    if (!claim || !sub || claimBooked(claim)) return;
+    if (claimRoute(claim.amount, getRemainingDebt(sub)) === 'renewal') { notify('تغيّر دين المشترك الآن. راجع البلاغ مرة أخرى.', 'error'); return; }
+    handleAddPayment(sub.id, { id: claimReceiptId(claim.id), amount: claim.amount, paymentMethod: 'qi_card', paymentType: 'debt_installment', notes: claim.note ? `سوبر كي • حوّل باسم: ${claim.note}` : 'سوبر كي' });
+    setPayClaims(prev => closeClaim(prev, claim.id, 'confirmed', currentUser.name));
+  };
+
+  const handleClaimClose = async (claim: PayClaim, status: 'already' | 'rejected') => {
+    if (status === 'rejected' && !(await appConfirm(`لم يصل المبلغ من ${claim.subscriberName}؟\nسيرى المشترك في صفحته أن التحويل لم يصل.`, { title: 'المبلغ لم يصل', confirmLabel: 'لم يصل' }))) return;
+    beginUndo(`إغلاق بلاغ دفع ${claim.subscriberName}`);
+    setPayClaims(prev => closeClaim(prev, claim.id, status, currentUser.name));
   };
 
   // Handlers: Add manual payment from Payment History
@@ -1026,6 +1078,7 @@ export default function App() {
     devices?: Device[];
     leads?: Lead[];
     cashCloses?: CashClose[];
+    payClaims?: PayClaim[];
   }) => {
     if (currentUser.role !== 'admin') return;
     beginUndo('استعادة نسخة احتياطية');
@@ -1040,6 +1093,7 @@ export default function App() {
     if (Array.isArray(data.devices)) setDevices(data.devices);
     if (Array.isArray(data.leads)) setLeads(data.leads);
     if (Array.isArray(data.cashCloses)) setCashCloses(data.cashCloses);
+    if (Array.isArray(data.payClaims)) setPayClaims(data.payClaims);
     // حسابات الموظفين تُدار على الخادم ولا تُستعاد من ملف النسخة الاحتياطية
   };
 
@@ -1051,6 +1105,7 @@ export default function App() {
     setTickets([]);
     setExpenses([]);
     setCashCloses([]);
+    setPayClaims([]);
     setDevices([]);
     setLeads([]);
     notify('تم مسح البيانات. بقيت الأبراج والمزودون والإعدادات وحسابات الموظفين.', 'success');
@@ -1062,6 +1117,7 @@ export default function App() {
   const towerMon = React.useSyncExternalStore(subscribeTowers, getTowerState);
   useTowerMonitor(towerPoints, !isLocked && currentUser.role !== 'technician');
   const downTowers = React.useMemo(() => downTowerNames(towerMon.status, towerPoints), [towerMon.status, towerPoints]);
+  const waitingClaims = React.useMemo(() => (currentUser.role === 'technician' ? [] : openClaims(payClaims, subscribers)), [payClaims, subscribers, currentUser.role]);
   const bellAlerts = React.useMemo(() => buildAlerts(subscribers, tickets, {
     today: todayStr(),
     warningDays: settings.warningDaysBeforeExpiry || 3,
@@ -1071,7 +1127,8 @@ export default function App() {
     dueLeads: leads.filter(l => l.status === 'scheduled' && l.appointment && l.appointment <= todayStr()).map(l => l.name),
     dueMaintenance: dueTasks(towerPoints, todayStr()).map(d => `${d.tower.name}: ${taskLabel(d.task)} (${dueLabel(d.days)})`),
     openCash: new Date().getHours() >= CASH_ALERT_HOUR ? openHandovers(payments, expenses, cashCloses, todayStr()) : [],
-  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers, leads, towerPoints, payments, expenses, cashCloses]);
+    payClaims: waitingClaims.map(({ claim, sub }) => ({ id: claim.id, name: sub.name })),
+  }).filter(a => canAccessTab(currentUser.role, a.tab)), [subscribers, tickets, settings.warningDaysBeforeExpiry, settings.marketingPlan, currentUser.role, downTowers, leads, towerPoints, payments, expenses, cashCloses, waitingClaims]);
   const openWhatsApp = (sub: Subscriber, tab?: 'debt' | 'expired' | 'expiry') => {
     setSubscriberForWhatsApp(sub);
     setWhatsAppDefaultTab(tab || (getRemainingDebt(sub) > 0 ? 'debt' : getDaysRemaining(sub.expiryDate) < 0 ? 'expired' : 'expiry'));
@@ -1099,6 +1156,8 @@ export default function App() {
       />
     );
   }
+
+  const claimsCard = <PayClaimsCard items={waitingClaims} payments={payments} currency={settings.currency} onReceived={(c, sub) => { void handleClaimReceived(c, sub); }} onClose={(c, st) => { void handleClaimClose(c, st); }} />;
 
   return (
     <div className="relative isolate min-h-screen text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-white">
@@ -1220,6 +1279,7 @@ export default function App() {
         <StorageWarning />
         {simpleMode ? (
           <div key="simple" className="view-enter">
+            {claimsCard}
             <SimpleHomeView
               subscribers={activeSubscribers}
               settings={settings}
@@ -1242,6 +1302,7 @@ export default function App() {
           className="view-enter"
           style={{ '--view-from': `${viewDir * -24}px` } as React.CSSProperties}
         >
+        {safeActiveTab === 'home' && claimsCard}
         {safeActiveTab === 'home' && (
           <HomeView
             subscribers={activeSubscribers}
@@ -1601,6 +1662,7 @@ export default function App() {
             devices={devices}
             leads={leads}
             cashCloses={cashCloses}
+            payClaims={payClaims}
           />
         )}
         </div>
@@ -1697,8 +1759,10 @@ export default function App() {
         onClose={() => {
           setIsRenewModalOpen(false);
           setSubscriberToRenew(null);
+          setClaimToRenew(null);
         }}
         subscriber={subscriberToRenew}
+        received={claimToRenew}
         onConfirmRenewal={handleConfirmRenewal}
         promotions={settings.promotions}
         referralBonus={(() => {

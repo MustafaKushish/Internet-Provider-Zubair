@@ -26,7 +26,7 @@ const backend: LocalBackend = {
 function makeServer() {
   const records = new Map<string, { collection: CollectionName; id: string; data: Item | null; deleted: boolean; version: number }>();
   const failing = new Set<string>();
-  const s = { records, failing, offline: false, version: 0, pushes: [] as Change[],
+  const s = { records, failing, hidden: [] as string[], offline: false, version: 0, pushes: [] as Change[],
     put(collection: CollectionName, data: Item) { records.set(`${collection}/${data.id}`, { collection, id: data.id, data, deleted: false, version: ++s.version }); },
     get: (key: string) => { const r = records.get(key); return r && !r.deleted ? r.data! : undefined; } };
   const receipts = (sid: string) => [...records.values()].filter(r => r.collection === 'payments' && !r.deleted && r.data!.subscriberId === sid).reduce((a, r) => a + r.data!.amount, 0);
@@ -35,7 +35,7 @@ function makeServer() {
     if (!opts?.body) {
       const since = Number(new URL(path, 'http://x').searchParams.get('since'));
       const out = [...records.values()].filter(r => r.version > since).sort((a, b) => a.version - b.version);
-      return structuredClone({ epoch: 'e', records: out, cursor: out.at(-1)?.version ?? since, hasMore: false });
+      return structuredClone({ epoch: 'e', cols: COLLECTIONS.filter(c => !s.hidden.includes(c)), records: out.filter(r => !s.hidden.includes(r.collection)), cursor: out.at(-1)?.version ?? since, hasMore: false });
     }
     const { changes } = structuredClone(opts.body);
     if (changes.some(c => failing.has(c.id))) throw new ApiError(500, 'خطأ داخلي.');
@@ -104,6 +104,32 @@ describe('SyncEngine push', () => {
     await t.sync();
     expect(s.get('subscribers/s1')!.paidAmount).toBe(30000);
     expect(t.last()).toMatchObject({ phase: 'synced', pending: 0 });
+  });
+});
+
+describe('SyncEngine with a newly visible collection', () => {
+  it('gets older records after a role change or an app update, and keeps unsent edits', async () => {
+    const s = makeServer(); let t = await open();
+    s.hidden = ['payClaims'];
+    s.put('payClaims', { id: 'c1', amount: 5 });
+    s.put('towers', { id: 'w1', name: 'A' });
+    await t.sync(); // technician: the cursor is now past the claim
+    expect(t.local.payClaims).toEqual([]);
+    s.hidden = [];
+    t.edit('towers', [{ id: 'w1', name: 'edited' }]);
+    await t.sync(); // office user on the same device
+    expect(t.local.payClaims).toEqual([{ id: 'c1', amount: 5 }]);
+    expect(s.get('towers/w1')!.name).toBe('edited');
+    request.mockClear();
+    await t.sync();
+    expect(request).toHaveBeenCalledTimes(1); // full pull only once
+
+    // state written by the previous app version has no `cols`
+    const st = disk.get(LOCAL_KEYS.syncState) as any; delete st.cols; delete st.shadow.payClaims; disk.delete(LOCAL_KEYS.payClaims);
+    t = await open();
+    await t.sync();
+    expect(t.local.payClaims).toEqual([{ id: 'c1', amount: 5 }]);
+    expect(t.local.towers).toEqual([{ id: 'w1', name: 'edited' }]);
   });
 });
 

@@ -19,6 +19,7 @@ export const LOCAL_KEYS = {
   devices: 'sas_plus_devices_kashish_v1',
   leads: 'sas_plus_leads_kashish_v1',
   cashCloses: 'sas_plus_cash_closes_kashish_v1',
+  payClaims: 'sas_plus_pay_claims_kashish_v1',
   settings: 'sas_plus_settings_kashish_v1',
   pendingDeletes: 'sas_plus_pending_deletes_v1',
   // الأخير عمداً: في التخزين البديل (localStorage) لا تُحفظ حالة المزامنة قبل البيانات

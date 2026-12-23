@@ -52,6 +52,35 @@ export interface PortalAccount {
   salePrice: number;
   debt: number;
   qi?: { receiveNumber: string; holder: string; qrText?: string };
+  /** آخر بلاغ «دفعت» من هذه الصفحة وحالته */
+  claim?: { amount: number; date: string; status: ClaimStatus };
+}
+
+export type ClaimStatus = 'open' | 'confirmed' | 'already' | 'rejected';
+export const MAX_CLAIM_AMOUNT = 10_000_000;
+
+/** «دفعت عبر سوبر كي»: بلاغ فقط، لا يغيّر الدين. المكتب يتأكد من وصول المبلغ ثم يُنشئ الوصل. null = مبلغ غير صالح */
+export function buildPayClaim(sub: any, amount: unknown, note: unknown, id: string, now: Date, today: string) {
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0 || amount > MAX_CLAIM_AMOUNT) return null;
+  const clean = String(note ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  return {
+    id,
+    subscriberId: String(sub.id),
+    subscriberName: String(sub.name || 'مشترك'),
+    amount,
+    ...(clean ? { note: clean } : {}),
+    date: today,
+    createdAt: now.toISOString(),
+    status: 'open' as ClaimStatus,
+  };
+}
+
+/** بلاغات الدفع لمشترك واحد، الأحدث أولاً */
+export async function claimsOf(db: D1Database, subscriberId: string): Promise<any[]> {
+  const { results } = await db
+    .prepare(`SELECT data FROM records WHERE collection = 'payClaims' AND deleted = 0 AND json_valid(data) AND json_extract(data, '$.subscriberId') = ?`)
+    .bind(subscriberId).all<{ data: string }>();
+  return (results || []).map(r => JSON.parse(r.data)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
 /** المشترك صاحب الرابط (بعد التحقق من التوقيع)، أو null */
@@ -115,6 +144,7 @@ export async function portalAccount(db: D1Database, id: string, sig: string): Pr
   const settings = st?.data ? JSON.parse(st.data) : {};
   const q = settings.qiPay;
   const qiOn = q && q.enabled && /^\d{6,20}$/.test(String(q.receiveNumber || '')) && String(q.holder || '').trim();
+  const claim = (await claimsOf(db, id))[0];
   return {
     ispName: String(settings.ispName || ''),
     contactPhone: String(settings.contactPhone || ''),
@@ -125,5 +155,6 @@ export async function portalAccount(db: D1Database, id: string, sig: string): Pr
     salePrice: Number(s.salePrice) || 0,
     debt: remainingDebtOf(s),
     qi: qiOn ? { receiveNumber: String(q.receiveNumber), holder: String(q.holder).trim(), qrText: q.qrText ? String(q.qrText) : undefined } : undefined,
+    claim: claim ? { amount: Number(claim.amount) || 0, date: String(claim.date || ''), status: claim.status } : undefined,
   };
 }
