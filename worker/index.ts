@@ -866,8 +866,10 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
       const { promotions } = await priceBook();
       const { sub, cash } = priceNewSubscriber({ ...c.data, id: c.id }, await priceBook(), batchPayments.get(c.id) || await receiptsTotal(db, c.id), today);
       c.data = sub;
-      if (cash > 0) {
-        const data = firstReceipt(sub, cash, user.name, today, promotions);
+      if (cash) {
+        // الوصل باسم من استلم المبلغ، لا من رفع البيانات (قد يرفعها المدير على جهاز مشترك)
+        const staff = await db.prepare('SELECT name FROM staff_users WHERE name = ? LIMIT 1').bind(cash.by).first<{ name: string }>();
+        const data = firstReceipt(sub, cash.amount, staff?.name || user.name, cash.date, promotions);
         receipt = { collection: 'payments', id: data.id, data };
       }
     } else if (noPrices && !c.deleted && c.collection === 'devices') {
@@ -900,8 +902,9 @@ async function handlePush(req: Request, db: D1Database, user: UserRow) {
       });
       continue;
     }
-    accepted.push({ change: c, isNew: !live });
+    // الوصل قبل مشتركه: نسخته أقدم، فلا يُحسب ثانية تغطيةً لزيادة لاحقة في «المدفوع»
     if (receipt) { accepted.push({ change: receipt, isNew: true }); firstReceipts.add(receipt); }
+    accepted.push({ change: c, isNew: !live });
     // وصولات جديدة في نفس الطلب تغطي زيادة "المدفوع" للمشترك
     if (c.collection === 'payments' && !c.deleted && !live && c.data?.subscriberId) {
       const sid = String(c.data.subscriberId);

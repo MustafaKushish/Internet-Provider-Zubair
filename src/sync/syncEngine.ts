@@ -141,6 +141,7 @@ export class SyncEngine {
     private onViewChanged: (view: DataView) => void = () => {},
   ) {}
 
+  private canEditSettings() { return COLLECTION_RULES.settings.update.includes(this.role()); }
   private view(): DataView { return viewOf(this.role()); }
 
   /** المكتب دخل على جهاز بياناته بلا مبالغ: لا يُسمح بالعمل حتى تصل النسخة الكاملة */
@@ -240,7 +241,7 @@ export class SyncEngine {
     const shadow = this.shadowOf(c);
     const changes: { collection: CollectionName; id: string; deleted?: boolean; data?: Item }[] = [];
     // الإعدادات للمدير فقط: القيم الافتراضية التي يكملها الجهاز ليست تعديلاً من الفني أو المحاسب
-    if (c === 'settings' && !COLLECTION_RULES.settings.update.includes(this.role())) return changes;
+    if (c === 'settings' && !this.canEditSettings()) return changes;
     const seen = new Set<string>();
     for (const item of adapter.get()) {
       if (!item || !item.id) continue;
@@ -389,10 +390,10 @@ export class SyncEngine {
   private async switchView() {
     const to = this.view();
     const all = () => COLLECTIONS.flatMap(c => this.diff(c));
-    // عمل المكتب لا يُرفع بحساب الفني: يضيع التجديد أو يُرفض الوصل. (إصدار قديم بلا view: جهاز الفني نفسه)
-    if (to === 'tech' && this.state.view === 'full') {
+    // عمل المكتب لا يُرفع بحساب الفني: يضيع التجديد أو يُرفض الوصل
+    if (to === 'tech') {
       const known = (c: CollectionName, id: string) => { const s = this.shadowOf(c)[id]; return s ? JSON.parse(s) : undefined; };
-      if (all().some(ch => needsOffice(ch, known(ch.collection, ch.id)))) {
+      if (all().some(ch => needsOffice(ch, known(ch.collection, ch.id), !this.state.view))) {
         throw new ApiError(409, 'على هذا الجهاز عمليات مالية لم تُرفع بعد. ليدخل المدير أو المحاسب أولاً حتى تُرفع، ثم الفني.');
       }
     }
@@ -449,6 +450,8 @@ export class SyncEngine {
         // الخادم تغيّر عما نعرفه والنسخة المحلية مختلفة: نسخة الخادم أحدث، إلا لمشترك له وصل لم يُرفع
         if (pending && li && unsent && !(c === 'subscribers' && unsent.has(r.id))
           && (r.deleted ? undefined : canonical(c, r.data)) !== shadow[r.id]) pending = false;
+        // من لا يعدّل الإعدادات يأخذ نسخة الخادم دائماً (الاختلاف المحلي قيم افتراضية فقط)
+        if (c === 'settings' && !this.canEditSettings()) pending = false;
         if (r.deleted) {
           delete shadow[r.id];
           if (!pending || !li) ops.push({ id: r.id, item: null });

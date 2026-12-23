@@ -227,7 +227,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       lat: loc?.lat,
       lng: loc?.lng,
       lastPaymentDate: paidAmount > 0 ? (subscriberToEdit?.lastPaymentDate || startDate) : undefined,
-      ...(isTech && !subscriberToEdit && cashReceived ? { cashReceived: true } : {}),
+      ...(isTech && !subscriberToEdit && cashReceived ? { cashReceived: currentUser?.name || 'الفني' } : {}),
       referredBy: referrer?.id,
       switchedFrom: switched ? (switchedFrom.trim() || 'شبكة أخرى') : undefined,
       ...(offer && discount > 0 ? { cycleDiscount: discount, cyclePromotionId: offer.promo.id } : {}),

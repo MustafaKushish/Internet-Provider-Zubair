@@ -631,7 +631,7 @@ export default function App() {
       };
       // الفني: بلا سعر ولا وصل على جهازه، الخادم يضيف سعر الباقة (والوصل إن استلم المبلغ)
       if (!canSeeMoney(currentUser.role)) {
-        const own = { ...redact('subscribers', draft), ...(subData.cashReceived ? { cashReceived: true } : {}) };
+        const own = { ...redact('subscribers', draft), ...(subData.cashReceived ? { cashReceived: subData.cashReceived } : {}) };
         setSubscribers(prev => [refreshSubscriberStatus(own, warn), ...prev]);
         return;
       }

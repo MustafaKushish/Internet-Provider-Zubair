@@ -133,7 +133,7 @@ describe('server: a technician registers a subscriber', () => {
   });
   it('cash received: one receipt in the technician name, also when sent twice', async () => {
     for (let i = 0; i < 2; i++) {
-      const res = await push('tech', [change('subscribers', { ...NEW, cashReceived: true })]);
+      const res = await push('tech', [change('subscribers', { ...NEW, cashReceived: 'tech' })]);
       expect(res.results.map((r: any) => r.collection)).toEqual(['subscribers']);
       expect(JSON.stringify(res)).not.toMatch(AMOUNTS);
     }
@@ -145,10 +145,24 @@ describe('server: a technician registers a subscriber', () => {
     expect(row('subscribers', 'n1')).toMatchObject({ paidAmount: 77700 });
     expect(row('subscribers', 'n1')).not.toHaveProperty('cashReceived');
   });
+  it('cash with a plan that no longer exists is written down, not lost', async () => {
+    await push('tech', [change('subscribers', { ...NEW, planName: 'Old', notes: 'قرب المدرسة', createdAt: '2026-12-10', cashReceived: 'tech' })]);
+    expect(row('subscribers', 'n1').notes).toMatch(/^قرب المدرسة\n.*«Old».*tech نقداً بتاريخ 2026-12-10/);
+    expect(all('payments')).toHaveLength(1);
+  });
+  it('understands the first released format (true): the receipt gets the name of the sender', async () => {
+    await push('tech', [change('subscribers', { ...NEW, cashReceived: true })]);
+    expect(all('payments').find((p: any) => p.subscriberId === 'n1')).toMatchObject({ amount: 77700, collectedBy: 'tech' });
+  });
+  it('the receipt does not cover a second payment', async () => {
+    await push('tech', [change('subscribers', { ...NEW, cashReceived: 'tech' })]);
+    const { results } = await push('acc', [change('subscribers', { ...row('subscribers', 'n1'), paidAmount: 100000 })]);
+    expect(results[0].status).toBe('rejected');
+  });
   it('applies the new-customer offer, and counts a receipt an old version already made', () => {
     const book = { providers: [PROVIDER], promotions: [{ id: 'o', name: 'O', kind: 'new_price', active: true, value: 0, startDate: '2026-12-01', endDate: '2026-12-31', planPrices: [{ planName: 'Eco', price: 50000 }] } as any] };
-    expect(priceNewSubscriber({ ...NEW, cashReceived: true }, book, 0, '2026-12-10')).toMatchObject({ cash: 50000, sub: { salePrice: 77700, cycleDiscount: 27700, cyclePromotionId: 'o', paidAmount: 50000 } });
-    expect(priceNewSubscriber({ ...NEW, salePrice: 5, paidAmount: 5 }, book, 40000, '2026-12-10')).toMatchObject({ cash: 0, sub: { salePrice: 77700, paidAmount: 40000 } });
+    expect(priceNewSubscriber({ ...NEW, cashReceived: 'tech' }, book, 0, '2026-12-10')).toMatchObject({ cash: { amount: 50000, by: 'tech', date: '2026-12-10' }, sub: { salePrice: 77700, cycleDiscount: 27700, cyclePromotionId: 'o', paidAmount: 50000 } });
+    expect(priceNewSubscriber({ ...NEW, salePrice: 5, paidAmount: 5 }, book, 40000, '2026-12-10')).toMatchObject({ cash: null, sub: { salePrice: 77700, paidAmount: 40000 } });
     expect(priceNewSubscriber({ ...NEW, startDate: '2027-01-31', expiryDate: '' }, book, 0, '2026-12-10').sub.expiryDate).toBe('2027-02-28');
   });
 });
@@ -196,7 +210,7 @@ describe('one device, office and technician', () => {
     await d.sync();
     expect(d.engine.needsFullData()).toBe(false);
     d.edit('subscribers', 's1', { phone: '0777' });
-    d.local.subscribers = [{ id: 'n2', name: 'جديد', planName: 'Eco', upstreamProvider: 'E', startDate: '2026-12-10', currentCycleId: 'x', cashReceived: true }, ...d.local.subscribers];
+    d.local.subscribers = [{ id: 'n2', name: 'جديد', planName: 'Eco', upstreamProvider: 'E', startDate: '2026-12-10', currentCycleId: 'x', cashReceived: 'tech' }, ...d.local.subscribers];
     d.edit('devices', 'd1', { model: 'R9' });
     d.who = 'admin'; d.offline = true;
     await d.sync();
@@ -229,6 +243,40 @@ describe('one device, office and technician', () => {
     expect(d.views).toEqual(['tech']);
     expect(d.local.payments).toEqual([]);
   });
+  it('the same with data saved by the previous version', async () => {
+    const d = await device('admin');
+    await d.sync();
+    (d.engine as any).state.view = undefined;
+    const renewed = { ...SUB, currentCycleId: 'c2', carriedDebt: 66600, paidAmount: 77700, expiryDate: '2027-02-01' };
+    d.edit('subscribers', 's1', renewed);
+    d.local.payments = [{ id: 'p9', subscriberId: 's1', amount: 77700, paymentType: 'renewal' }, ...d.local.payments];
+    d.who = 'tech'; d.reset(); await d.sync();
+    expect(d.order).toEqual([]);
+    d.who = 'admin'; await d.sync();
+    expect(row('subscribers', 's1')).toEqual(renewed);
+    expect(row('payments', 'p9')).toBeTruthy();
+  });
+  it.each(['tech', 'admin'])('cash taken offline, then the phone corrected: one receipt for the technician (sent by %s)', async sender => {
+    const d = await device('tech');
+    await d.sync();
+    d.offline = true;
+    const fresh = { id: 'n3', name: 'جديد', phone: '1', planName: 'Eco', upstreamProvider: 'E', startDate: '2026-12-10', createdAt: '2026-12-10', currentCycleId: 'x', cashReceived: 'tech' };
+    d.local.subscribers = [keepProtected('subscribers', fresh, { ...fresh, phone: '2' }), ...d.local.subscribers]; // as handleSaveSubscriber does
+    await d.sync();
+    d.offline = false; d.who = sender;
+    await d.sync();
+    expect(row('subscribers', 'n3')).toMatchObject({ phone: '2', paidAmount: 77700, lastPaymentDate: '2026-12-10' });
+    expect(all('payments').filter((p: any) => p.subscriberId === 'n3')).toMatchObject([{ amount: 77700, collectedBy: 'tech', date: '2026-12-10' }]);
+  });
+  it('settings from the server always reach a technician, local defaults do not block them', async () => {
+    const d = await device('tech');
+    await d.sync();
+    d.edit('settings', 'main', { currency: 'IQD' });
+    await push('admin', [change('settings', { ...row('settings', 'main'), ispName: 'Neu' })]);
+    await d.sync();
+    expect(d.local.settings[0].ispName).toBe('Neu');
+    expect(d.rejected).toEqual([]);
+  });
   it('an edit made while the new copy is loading is kept and sent', async () => {
     const d = await device('admin');
     await d.sync();
@@ -245,6 +293,7 @@ describe('rules', () => {
     const c = (collection: any, data: any, deleted = false) => ({ collection, data, deleted });
     expect(needsOffice(c('subscribers', { ...SUB, phone: '1' }), SUB)).toBe(false);
     expect(needsOffice(c('subscribers', { ...SUB, paidAmount: 1 }), SUB)).toBe(true);
+    expect(needsOffice(c('subscribers', SUB), { ...SUB, installmentPlan: { amount: 22200, count: 2, id: 'i', total: 44400 } })).toBe(false); // key order
     expect(needsOffice(c('subscribers', { ...SUB, archived: true }), SUB)).toBe(true);
     expect(needsOffice(c('subscribers', { id: 'x', startDate: 'a', currentCycleId: 'c' }), undefined)).toBe(false);
     expect(needsOffice(c('subscribers', { id: 'x', salePrice: 1 }), undefined)).toBe(true);
