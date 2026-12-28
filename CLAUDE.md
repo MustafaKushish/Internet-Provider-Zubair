@@ -192,7 +192,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 
 ## UI conventions
 - Tailwind 4 classes, dark slate theme. Overlays: root div gets `app-overlay` (animations are automatic), call
-  `useEscapeKey(onClose)` in the dialog and use `<BackButton>` in its header.
+  `useEscapeKey(onClose)` in the dialog and use `<BackButton>` in its header. Scrolling is global in `index.css`
+  (overlay scrolls, page behind is locked); long forms use `max-h-full flex flex-col` with a scrolling body and fixed footer (`QuickRenewModal`).
 - Simple mode (default per user/device): big labeled buttons, ≥16px text. Keep new features reachable from
   `SubscriberProfile` instead of adding buttons to the simple list.
 - Labels visible on inputs; buttons start with a verb; Arabic number/day forms (`formatMonthsAr`, `daysAr`).

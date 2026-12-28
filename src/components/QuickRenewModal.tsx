@@ -129,9 +129,9 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
 
   return (
     <div className="app-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full max-h-full flex flex-col shadow-2xl overflow-hidden">
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-cyan-900/40 via-slate-800 to-slate-900 border-b border-cyan-500/20 flex items-center justify-between">
+        <div className="flex-shrink-0 px-4 sm:px-6 py-3 sm:py-4 bg-gradient-to-r from-cyan-900/40 via-slate-800 to-slate-900 border-b border-cyan-500/20 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center justify-center shadow-lg shadow-cyan-500/10">
               <RefreshCw className="w-5 h-5" />
@@ -145,7 +145,9 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
         </div>
 
         {/* Modal Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          {/* المحتوى يُمرَّر، والعنوان وزر التأكيد ثابتان دائماً */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4">
           {/* Subscriber info preview badge */}
           <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-700 flex items-center justify-between text-xs">
             <div>
@@ -330,8 +332,10 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
             </label>
           </div>
 
+          </div>
+
           {/* Submit Actions */}
-          <div className="pt-2 flex items-center justify-end gap-3">
+          <div className="flex-shrink-0 px-4 sm:px-6 py-3 border-t border-slate-700 flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
@@ -341,7 +345,7 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 transition cursor-pointer flex items-center gap-2"
+              className="flex-1 sm:flex-none justify-center px-4 sm:px-6 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 transition cursor-pointer flex items-center gap-2"
             >
               <RefreshCw className="w-4 h-4" />
               <span>تأكيد التجديد وتحديث الحساب</span>
