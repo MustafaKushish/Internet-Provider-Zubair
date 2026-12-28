@@ -17,6 +17,8 @@ interface DebtModalProps {
   onClose: () => void;
   onAddPayment: (subscriberId: string, data: { amount: number; paymentMethod: PaymentRecord['paymentMethod']; notes: string }) => void;
   onAdjustDebt: (subscriberId: string, newDebt: number, reason: string) => void;
+  /** إضافة مبلغ إلى الدين الحالي — للمدير فقط */
+  onAddDebt: (subscriberId: string, amount: number, reason: string) => void;
   /** إنشاء خطة تقسيط أو إلغاؤها (null) — للمدير فقط */
   onSetPlan?: (subscriberId: string, plan: InstallmentPlan | null) => void;
 }
@@ -39,6 +41,7 @@ const DebtModalInner: React.FC<DebtModalProps & { subscriber: Subscriber }> = ({
   onClose,
   onAddPayment,
   onAdjustDebt,
+  onAddDebt,
   onSetPlan,
 }) => {
   useEscapeKey(onClose);
@@ -66,6 +69,19 @@ const DebtModalInner: React.FC<DebtModalProps & { subscriber: Subscriber }> = ({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const targetDebt = customAmount.trim() !== '' ? Math.max(0, Number(customAmount) || 0) : Math.round(targetMonths * price);
+
+  // ---- إضافة دين (للمدير فقط) ----
+  const [addOpen, setAddOpen] = useState(debt <= 0);
+  const [addText, setAddText] = useState('');
+  const [addReason, setAddReason] = useState('');
+  const addAmount = Math.max(0, Math.round(Number(addText) || 0));
+  const saveAdd = () => {
+    setError(null);
+    if (!addAmount) { setError('أدخل المبلغ الذي تريد إضافته.'); return; }
+    if (!addReason.trim()) { setError('اكتب سبب الدين (يُحفظ في سجل المشترك).'); return; }
+    onAddDebt(sub.id, addAmount, addReason.trim());
+    onClose();
+  };
 
   // ---- خطة التقسيط ----
   const progress = useMemo(() => planProgress(sub, payments), [sub, payments]);
@@ -230,6 +246,39 @@ const DebtModalInner: React.FC<DebtModalProps & { subscriber: Subscriber }> = ({
               <button type="button" onClick={pay} disabled={payRounded <= 0 || payRounded > debt}
                 className="w-full h-12 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-base font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
                 {payRounded <= 0 ? 'أدخل المبلغ المستلم' : payRounded > debt ? `المبلغ أكبر من الدين (${money(debt)})` : isPartial ? `تسجيل دفعة جزئية ${money(payRounded)}` : `تسديد كامل الدين ${money(payRounded)}`}
+              </button>
+            </section>
+          )}
+
+          {/* إضافة دين */}
+          {isAdmin && !addOpen && (
+            <button type="button" onClick={() => setAddOpen(true)}
+              className="w-full min-h-12 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-base font-semibold flex items-center justify-center gap-2 cursor-pointer">
+              <Plus className="w-5 h-5 text-amber-300" /> إضافة دين (مبلغ جديد)
+            </button>
+          )}
+          {isAdmin && addOpen && (
+            <section className="space-y-3 border border-amber-900/70 bg-amber-950/10 rounded-xl p-3.5">
+              <h3 className="font-bold text-white text-base flex items-center gap-1.5"><Plus className="w-5 h-5 text-amber-300" /> إضافة دين</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-slate-300 font-semibold mb-1">المبلغ المضاف</span>
+                  <input id="debt-add-amount" type="number" inputMode="numeric" min={0} step={250} value={addText} onChange={e => { setError(null); setAddText(e.target.value); }}
+                    className="w-full h-12 bg-slate-950 border-2 border-slate-700 rounded-lg px-3 text-lg text-white font-mono focus:outline-none focus:border-amber-500" />
+                </label>
+                <div className="rounded-lg p-3 border-2 border-amber-800/70 bg-amber-950/20" aria-live="polite">
+                  <span className="block text-slate-300 font-semibold">الدين بعد الإضافة</span>
+                  <span className="text-lg font-bold text-amber-300">{money(debt + addAmount)}</span>
+                </div>
+              </div>
+              <label className="block">
+                <span className="block text-slate-300 font-semibold mb-1">السبب (إلزامي)</span>
+                <input id="debt-add-reason" type="text" value={addReason} onChange={e => { setError(null); setAddReason(e.target.value); }} placeholder="مثلاً: راوتر جديد، كيبل، دين قديم"
+                  className="w-full h-12 bg-slate-950 border border-slate-700 rounded-lg px-3 text-white focus:outline-none focus:border-amber-500" />
+              </label>
+              <button type="button" onClick={saveAdd}
+                className="w-full h-12 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-base font-bold cursor-pointer">
+                {addAmount ? `إضافة ${money(addAmount)} إلى الدين` : 'إضافة إلى الدين'}
               </button>
             </section>
           )}

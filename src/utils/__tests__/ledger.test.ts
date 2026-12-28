@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PaymentRecord, Subscriber } from '../../types/isp';
 import { addMonthsToDateStr, diffDays } from '../dates';
 import { debtInMonths, formatMonthsAr, monthsLate, withRemainingDebt } from '../debt';
-import { applyDebtAdjustment, buildPayment, buildRenewal, reversePayment } from '../ledger';
+import { addDebt, applyDebtAdjustment, buildPayment, buildRenewal, reversePayment } from '../ledger';
 import { suggestInstallment } from '../installments';
 import { matchesSubscriber, phoneDigits } from '../search';
 import { getAmountDue, getRemainingDebt } from '../storage';
@@ -40,6 +40,36 @@ describe('debt math', () => {
   });
   it('Arabic month forms', () => {
     expect([1, 2, 3, 11].map(formatMonthsAr)).toEqual(['شهر', 'شهرين', '3 أشهر', '11 شهراً']);
+  });
+});
+
+describe('extra amounts', () => {
+  const renew = (over: object) => buildRenewal(sub({ paidAmount: 30000 }), [], { durationMonths: 1, amountPaid: 40000, paymentMethod: 'cash', notes: '', ...over }, ctx);
+  it('renewal adds the extra amount on top of price and old debt', () => {
+    const { updatedSub, payment } = renew({ extraCharge: 25000, extraChargeNote: ' راوتر ' });
+    expect(getRemainingDebt(updatedSub)).toBe(10000 + 40000 + 25000 - 40000);
+    expect(updatedSub.expiryDate).toBe(renew({}).updatedSub.expiryDate);
+    expect(payment).toMatchObject({ amount: 40000, extraCharge: 25000, extraChargeNote: 'راوتر', remainingBalanceAfter: 35000 });
+    expect(updatedSub.debtLog).toBeUndefined(); // المحاسب يجدّد: الخادم يرفض أي تغيير في debtLog من غير المدير
+  });
+  it('ignores an empty or negative extra amount', () => {
+    for (const extraCharge of [undefined, 0, -5000, NaN]) {
+      const { updatedSub, payment } = renew({ extraCharge });
+      expect(getRemainingDebt(updatedSub)).toBe(10000);
+      expect(payment).not.toHaveProperty('extraCharge');
+    }
+  });
+  it('addDebt raises the debt exactly, logs it and keeps receipts consistent', () => {
+    const now = new Date('2026-06-15T10:00:00Z');
+    for (const paidAmount of [0, 15000, 40000, 50000]) {
+      const s = sub({ paidAmount }), before = getRemainingDebt(s);
+      const r = addDebt(s, 25000, 'راوتر', 'المدير', 3, now)!;
+      expect(getRemainingDebt(r)).toBe(before + 25000);
+      expect(r.paidAmount).toBe(paidAmount);
+      expect(r.debtLog).toEqual([{ at: now.toISOString(), by: 'المدير', from: before, to: before + 25000, reason: 'راوتر' }]);
+    }
+    expect(addDebt(sub(), 0, 'x', 'y', 3)).toBeNull();
+    expect(addDebt(sub(), -5, 'x', 'y', 3)).toBeNull();
   });
 });
 

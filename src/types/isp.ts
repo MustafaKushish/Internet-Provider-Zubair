@@ -102,6 +102,8 @@ export interface PaymentRecord {
   promotionName?: string;
   discount?: number;       // قيمة الخصم/الأشهر المجانية بالدينار
   freeMonths?: number;
+  extraCharge?: number;    // مبلغ إضافي أُضيف على الحساب مع التجديد (راوتر، كيبل…)
+  extraChargeNote?: string;
   bonusDays?: number;      // أيام مكافأة دعوة الأصدقاء
 }
 

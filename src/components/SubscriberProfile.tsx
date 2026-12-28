@@ -170,6 +170,7 @@ const ProfileInner: React.FC<SubscriberProfileProps & { sub: Subscriber }> = ({
             {office && <button type="button" onClick={act(onRenew)} className={`${btn} bg-cyan-600 hover:bg-cyan-500 text-white`}><RefreshCw className="w-4 h-4" />تجديد</button>}
             <button type="button" onClick={act(onWhatsApp)} className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white`}><MessageSquare className="w-4 h-4" />واتساب</button>
             {office && debt > 0 && <button type="button" onClick={act(onDebt)} className={`${btn} bg-rose-700 hover:bg-rose-600 text-white`}><Wallet className="w-4 h-4" />الدين والتقسيط</button>}
+            {currentUser.role === 'admin' && debt <= 0 && <button type="button" onClick={act(onDebt)} className={`${btn} bg-slate-800 border border-slate-700 text-slate-200`}><Wallet className="w-4 h-4" />إضافة دين</button>}
             {office && <button type="button" onClick={act(onPrintReceipt)} className={`${btn} bg-slate-800 border border-slate-700 text-slate-200`}><Printer className="w-4 h-4" />وصل</button>}
             {office && qiPayReady(settings) && <button type="button" onClick={() => openQiPay(sub)} className={`${btn} bg-slate-800 border border-slate-700 text-emerald-300`}><CreditCard className="w-4 h-4" />ادفع بكي كارد</button>}
             <button type="button" onClick={act(onTicket)} className={`${btn} bg-slate-800 border border-slate-700 text-amber-300`}><Wrench className="w-4 h-4" />بلاغ عطل</button>

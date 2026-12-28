@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useEscapeKey } from './ui/useEscapeKey';
 import { Subscriber } from '../types/isp';
-import { X, RefreshCw, Calendar, DollarSign, CreditCard, Send, CheckCircle2, Gift, Sparkles } from 'lucide-react';
+import { X, RefreshCw, Calendar, DollarSign, CreditCard, Send, CheckCircle2, Gift, Sparkles, Plus } from 'lucide-react';
 import { applicablePromotions, isPromotionApplicable, promotionEffect, type Promotion } from '../../shared/promotions';
 import confetti from 'canvas-confetti';
 import { getRemainingDebt } from '../utils/storage';
@@ -20,6 +20,8 @@ interface QuickRenewModalProps {
     notes: string;
     promotion?: Promotion | null;
     bonusDays?: number;
+    extraCharge?: number;
+    extraChargeNote?: string;
   }) => void;
   /** العروض المعرّفة في الإعدادات */
   promotions?: Promotion[];
@@ -61,6 +63,11 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
   const [declined, setDeclined] = useState(false); // اختار «بدون عرض» صراحة
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'zain_cash' | 'qi_card' | 'transfer'>(received ? 'qi_card' : 'cash');
   const [sendReceipt, setSendReceipt] = useState<boolean>(true);
+  // مبلغ إضافي على المشترك مع التجديد (راوتر، كيبل، دين قديم…)
+  const [extraOpen, setExtraOpen] = useState(false);
+  const [extraText, setExtraText] = useState('');
+  const [extraNote, setExtraNote] = useState('');
+  const extraCharge = Math.max(0, Math.round(Number(extraText) || 0));
   const [notes, setNotes] = useState<string>('تجديد اشتراك دورة جديدة');
 
   // العروض: الصالحة لهذه المدة، و«تلميح» بعرض يتحقق بمدة أطول
@@ -76,7 +83,7 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
   const bonusDays = referralBonus?.days || 0;
 
   // نفس معادلة الدين: الأشهر المجانية داخلة في المدة وقيمتها تُطرح، فيبقى المطلوب = سعر الأشهر المدفوعة
-  const dueFor = (m: number, e: { freeMonths: number; discount: number }) => price * (m + e.freeMonths) - e.discount + previousDebt;
+  const dueFor = (m: number, e: { freeMonths: number; discount: number }) => price * (m + e.freeMonths) - e.discount + previousDebt + extraCharge;
 
   // Calculate new proposed expiry date
   const computeNewExpiry = () => {
@@ -100,6 +107,13 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
   const expectedTotal = dueFor(months, effect);
   const remainingDebt = Math.max(0, expectedTotal - amountPaid);
 
+  // المبلغ المستلم يتبع المستحق ما دام المستخدم لم يكتب مبلغاً آخر (دفع جزئي)
+  const changeExtra = (text: string) => {
+    const next = Math.max(0, Math.round(Number(text) || 0));
+    if (!received && amountPaid === expectedTotal) setAmountPaid(expectedTotal - extraCharge + next);
+    setExtraText(text);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -122,6 +136,8 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
       notes: selected ? `${notes} • عرض: ${selected.promo.name}` : notes,
       promotion: selected?.promo ?? null,
       bonusDays,
+      extraCharge,
+      extraChargeNote: extraNote.trim(),
     });
 
     onClose();
@@ -225,6 +241,33 @@ const QuickRenewModalInner: React.FC<QuickRenewModalProps & { subscriber: Subscr
             <div className="bg-amber-950/40 border border-amber-800/70 rounded-xl p-3 text-xs text-amber-200 flex items-center justify-between">
               <span>دين سابق غير مسدد (يُضاف للمستحق):</span>
               <span className="font-bold text-amber-300">{previousDebt.toLocaleString()} د.ع</span>
+            </div>
+          )}
+
+          {/* مبلغ إضافي */}
+          {!extraOpen ? (
+            <button type="button" onClick={() => setExtraOpen(true)}
+              className="w-full min-h-11 rounded-xl border border-dashed border-slate-600 bg-slate-800/60 text-slate-200 text-sm font-semibold px-3 py-2 flex items-center gap-2 cursor-pointer text-right">
+              <Plus className="w-4 h-4 flex-shrink-0 text-cyan-300" />
+              إضافة مبلغ آخر (راوتر، كيبل، دين قديم…)
+            </button>
+          ) : (
+            <div className="border border-slate-700 bg-slate-800/60 rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-200">مبلغ إضافي على المشترك</span>
+                <button type="button" onClick={() => { changeExtra(''); setExtraNote(''); setExtraOpen(false); }}
+                  className="min-h-11 px-3 rounded-lg text-sm text-slate-300 hover:bg-white/5 cursor-pointer">إلغاء الإضافة</button>
+              </div>
+              <label className="block">
+                <span className="block text-xs font-semibold text-slate-300 mb-1">المبلغ الإضافي (د.ع)</span>
+                <input id="renew-extra-amount" type="number" inputMode="numeric" min={0} step={250} autoFocus value={extraText} onChange={e => changeExtra(e.target.value)}
+                  className="w-full h-12 bg-slate-950 border border-slate-700 rounded-lg px-3 text-base font-bold text-amber-300 focus:outline-none focus:border-cyan-500" />
+              </label>
+              <label className="block">
+                <span className="block text-xs font-semibold text-slate-300 mb-1">عن ماذا؟ (يظهر في الوصل)</span>
+                <input id="renew-extra-note" type="text" maxLength={40} value={extraNote} onChange={e => setExtraNote(e.target.value)} placeholder="مثلاً: راوتر جديد"
+                  className="w-full h-12 bg-slate-950 border border-slate-700 rounded-lg px-3 text-base text-white focus:outline-none focus:border-cyan-500" />
+              </label>
             </div>
           )}
 
