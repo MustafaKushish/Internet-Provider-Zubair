@@ -903,7 +903,7 @@ const RowMenu: React.FC<{
         </div>
         <div className="space-y-0.5">
           {item(UserRound, 'ملف المشترك والسجل', onProfile)}
-          {debt > 0 && item(AlertCircle, 'إدارة الدين', onDebt, 'text-amber-300')}
+          {(debt > 0 || isAdmin) && item(AlertCircle, debt > 0 ? 'إدارة الدين' : 'إضافة دين', onDebt, 'text-amber-300')}
           {item(History, 'سجل الدفعات والوصولات', onHistory)}
           {item(Edit, 'تعديل البيانات', onEdit)}
           {item(Printer, 'طباعة وصل', onReceipt)}

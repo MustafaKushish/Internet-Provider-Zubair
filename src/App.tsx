@@ -121,7 +121,7 @@ const CashView = React.lazy(() => import('./components/views/CashView').then(m =
 import { NO_TOWER_LABEL, normTower } from './utils/towers';
 import { withRemainingDebt } from './utils/debt';
 import { splitImportDuplicates } from './utils/importDedupe';
-import { applyDebtAdjustment, buildPayment, buildRenewal, reversePayment, type RenewalInput } from './utils/ledger';
+import { addDebt, applyDebtAdjustment, buildPayment, buildRenewal, reversePayment, type RenewalInput } from './utils/ledger';
 import { pendingReferrals } from './utils/marketing';
 import { planAlertCount } from './utils/marketingPlan';
 import { buildAlerts } from './utils/alerts';
@@ -759,6 +759,20 @@ export default function App() {
 
   const handleAddPaymentFromHistory = (paymentData: Partial<PaymentRecord>) => {
     if (subscriberForHistory) handleAddPayment(subscriberForHistory.id, paymentData);
+  };
+
+  // إضافة مبلغ إلى دين مشترك (راوتر، كيبل…): للمدير فقط
+  const handleAddDebt = (subscriberId: string, amount: number, reason: string) => {
+    if (currentUser.role !== 'admin') {
+      notify('إضافة الديون مخصصة للمدير العام فقط.', 'error');
+      return;
+    }
+    const sub = subscribers.find(s => s.id === subscriberId);
+    const updated = sub && addDebt(sub, amount, reason, currentUser.name, settings.warningDaysBeforeExpiry);
+    if (!sub || !updated) return;
+    beginUndo(`إضافة دين ${sub.name}`);
+    setSubscribers(prev => prev.map(s => s.id === subscriberId ? updated : s));
+    notify(`أُضيف ${formatCurrency(amount, settings.currency)}. دين ${sub.name} أصبح ${formatCurrency(getRemainingDebt(updated), settings.currency)}.`, 'success');
   };
 
   // تعديل أو حذف دين مشترك: للمدير فقط (والخادم يرفض أي تخفيض للدين من غير المدير)
@@ -1738,6 +1752,7 @@ export default function App() {
         onClose={() => setDebtSubscriberId(null)}
         onAddPayment={(id, data) => handleAddPayment(id, { ...data, paymentType: 'debt_installment' })}
         onAdjustDebt={handleAdjustDebt}
+        onAddDebt={handleAddDebt}
         onSetPlan={handleSetInstallmentPlan}
       />
 

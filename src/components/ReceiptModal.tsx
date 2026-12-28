@@ -239,6 +239,7 @@ export const ThermalReceipt: React.FC<{ data: ReceiptData; settings: SystemSetti
     {d.bonusDays && <Row label="أيام مكافأة الدعوة">{d.bonusDays}</Row>}
     {d.promoName && <Row label="العرض">{d.promoName}</Row>}
     {d.discount && <Row label="قيمة الخصم">{d.discount}</Row>}
+    {d.extraCharge && <Row label={d.extraChargeNote ? `إضافي: ${d.extraChargeNote}` : 'مبلغ إضافي'}>{d.extraCharge}</Row>}
 
     <div className="thermal-total">
       <span>المبلغ المستلم</span>

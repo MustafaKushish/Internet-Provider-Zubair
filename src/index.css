@@ -71,6 +71,24 @@ html, body {
   backdrop-filter: blur(18px);
 }
 .app-overlay { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+.app-overlay.items-center { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+/*
+ * تمرير النوافذ: كل نافذة أطول من الشاشة تُمرَّر بالكامل. التوسيط بـ margin auto وليس بـ align-items،
+ * لأن التوسيط يقص أعلى النافذة الطويلة ولا يمكن الوصول إليه. والصفحة خلف النافذة لا تتحرك.
+ */
+.app-overlay {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.app-overlay.items-center > :first-child { margin-block: auto; }
+.app-overlay.items-end > :first-child { margin-top: auto; }
+@media (min-width: 640px) {
+  .app-overlay.sm\:items-center > :first-child { margin-block: auto; }
+}
+@media screen {
+  html:has(.app-overlay:not(.app-overlay-ghost)) { overflow: hidden; }
+}
 @media print { #root::before { display: none; } }
 button, a {
   -webkit-tap-highlight-color: transparent;

@@ -2,7 +2,7 @@ import { PaymentRecord, Subscriber } from '../types/isp';
 import { addMonthsToDateStr, diffDays, parseLocalDate, toLocalDateStr, todayStr, uid } from './dates';
 import { isPromotionApplicable, promotionEffect, type Promotion } from '../../shared/promotions';
 import { withRemainingDebt } from './debt';
-import { getRemainingDebt, nextReceiptNumber, refreshSubscriberStatus } from './storage';
+import { getAmountDue, getRemainingDebt, nextReceiptNumber, refreshSubscriberStatus } from './storage';
 
 /**
  * حسابات الدفتر المالي كدوال صرفة (بدون حالة React): تأخذ المشترك والوصولات وتعيد النتيجة الجديدة.
@@ -24,6 +24,8 @@ export interface RenewalInput {
   notes: string;
   promotion?: Promotion | null; // عرض مختار (يُتجاهل إن لم يكن صالحاً لهذا التجديد)
   paymentId?: string;           // معرّف ثابت للوصل (تأكيد بلاغ دفع من جهازين = وصل واحد)
+  extraCharge?: number;         // مبلغ إضافي على المشترك (راوتر، كيبل…): يُضاف إلى carriedDebt
+  extraChargeNote?: string;
   bonusDays?: number;           // مكافأة دعوة الأصدقاء: أيام مجانية تُضاف لتاريخ الانتهاء
 }
 
@@ -58,6 +60,7 @@ export function buildRenewal(sub: Subscriber, payments: PaymentRecord[], input: 
     ? input.promotion : null;
   const effect = promo ? promotionEffect(promo, { months, salePrice: newSale, today, expiryDate: sub.expiryDate }) : { freeMonths: 0, discount: 0 };
   const bonusDays = Math.max(0, Math.round(input.bonusDays || 0));
+  const extraCharge = Math.max(0, Math.round(Number(input.extraCharge) || 0));
   const totalMonths = months + effect.freeMonths;
   const newExpiry = addDays(addMonthsToDateStr(baseDate, totalMonths), bonusDays);
   const updatedSub = refreshSubscriberStatus({
@@ -68,7 +71,7 @@ export function buildRenewal(sub: Subscriber, payments: PaymentRecord[], input: 
     expiryDate: newExpiry,
     paidAmount: amountPaid,
     cycleMonths: totalMonths,
-    carriedDebt: previousDebt,
+    carriedDebt: previousDebt + extraCharge,
     ...(effect.discount > 0 && promo ? { cycleDiscount: effect.discount, cyclePromotionId: promo.id } : {}),
     renewedOn: today,
     currentCycleId: cycleId,
@@ -90,6 +93,7 @@ export function buildRenewal(sub: Subscriber, payments: PaymentRecord[], input: 
     notes: input.notes,
     ...(promo ? { promotionId: promo.id, promotionName: promo.name, discount: effect.discount, freeMonths: effect.freeMonths || undefined } : {}),
     ...(bonusDays ? { bonusDays } : {}),
+    ...(extraCharge ? { extraCharge, extraChargeNote: input.extraChargeNote?.trim() || undefined } : {}),
     collectedBy: ctx.collectedBy,
     remainingBalanceAfter: getRemainingDebt(updatedSub),
     costAmount: newCost * totalMonths, // المزود يُدفع له عن الأشهر المجانية أيضاً
@@ -134,6 +138,22 @@ export function applyDebtAdjustment(sub: Subscriber, newDebt: number, reason: st
     ...sub,
     ...withRemainingDebt(sub, newDebt),
     debtLog: [...(sub.debtLog || []), { at: now.toISOString(), by, from, to: Math.max(0, Math.round(newDebt)), reason }],
+  }, warningDays);
+}
+
+/**
+ * إضافة مبلغ إلى الدين (راوتر، كيبل…) مع تسجيله في debtLog. لا يلمس paidAmount حتى يبقى مطابقاً للوصولات
+ * (حذف وصل لاحقاً يعيد الدين الصحيح). null إذا كان المبلغ صفراً. للمدير فقط (الخادم يرفض تغيير debtLog من غيره).
+ */
+export function addDebt(sub: Subscriber, amount: number, reason: string, by: string, warningDays: number, now = new Date()): Subscriber | null {
+  const add = Math.max(0, Math.round(Number(amount) || 0));
+  if (!add) return null;
+  const from = getRemainingDebt(sub);
+  const overpaid = Math.max(0, (sub.paidAmount || 0) - getAmountDue(sub)); // الزائد المدفوع لا يبتلع الدين الجديد
+  return refreshSubscriberStatus({
+    ...sub,
+    carriedDebt: (sub.carriedDebt || 0) + add + overpaid,
+    debtLog: [...(sub.debtLog || []), { at: now.toISOString(), by, from, to: from + add, reason }],
   }, warningDays);
 }
 

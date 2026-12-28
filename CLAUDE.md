@@ -181,6 +181,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   (longer expiry) and their value into `cycleDiscount`; never lower debt any other way. Rules in `shared/promotions.ts`
   (UI and worker); the worker rejects non-admin renewals whose discount does not match an offer, or that drop old debt. Payments only via receipts (`PaymentRecord`);
   never edit `paidAmount` directly in a form. Partial payments: `handleAddPayment` adds to `paidAmount`.
+- Extra amounts (router, cable): in the renewal dialog → `RenewalInput.extraCharge` (goes into `carriedDebt`, kept on the receipt as `extraCharge`/`extraChargeNote`,
+  **no `debtLog`**, so accountants may use it); outside a renewal «إضافة دين» in `DebtModal` → `addDebt` (admin only, logged in `debtLog`, leaves `paidAmount` alone).
 - Renewal carries unpaid debt into `carriedDebt`. Only admin may lower debt (`handleAdjustDebt`, logged in `debtLog`);
   the server rejects a `paidAmount` increase not covered by payment records in the same push.
 - Roles: `admin`, `accountant`, `technician`. Technicians see no money and cannot renew (`canSeeMoney`; WhatsApp texts for them use `hideMoney`, which drops every line with an amount). Rules live in `shared/access.ts`.
@@ -192,7 +194,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
 
 ## UI conventions
 - Tailwind 4 classes, dark slate theme. Overlays: root div gets `app-overlay` (animations are automatic), call
-  `useEscapeKey(onClose)` in the dialog and use `<BackButton>` in its header.
+  `useEscapeKey(onClose)` in the dialog and use `<BackButton>` in its header. Scrolling is global in `index.css`
+  (overlay scrolls, page behind is locked); long forms use `max-h-full flex flex-col` with a scrolling body and fixed footer (`QuickRenewModal`).
 - Simple mode (default per user/device): big labeled buttons, ≥16px text. Keep new features reachable from
   `SubscriberProfile` instead of adding buttons to the simple list.
 - Labels visible on inputs; buttons start with a verb; Arabic number/day forms (`formatMonthsAr`, `daysAr`).

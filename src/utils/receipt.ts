@@ -37,6 +37,9 @@ export interface ReceiptData {
   unitPrice: string;
   promoName?: string;
   discount?: string;
+  /** مبلغ أُضيف على الحساب مع التجديد وسببه */
+  extraCharge?: string;
+  extraChargeNote?: string;
   paid: string;
   method?: string;
   remaining: number;
@@ -110,6 +113,8 @@ export function buildReceipt(
     unitPrice: formatCurrency(sub.salePrice, cur),
     promoName: payment?.promotionName,
     discount: payment?.discount ? formatCurrency(payment.discount, cur) : undefined,
+    extraCharge: payment?.extraCharge ? formatCurrency(payment.extraCharge, cur) : undefined,
+    extraChargeNote: payment?.extraCharge ? payment.extraChargeNote : undefined,
     paid: formatCurrency(paid, cur),
     method: payment ? METHOD_LABEL[payment.paymentMethod] : undefined,
     remaining,
