@@ -173,6 +173,8 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   record's id, new ids = `closeId` name hash). Office creates/updates, admin deletes, hidden from
   technicians; in sync, undo, server backups and restore. Pure `utils/cashClose.ts` (`diffKind` ±250 tolerance, `closeSummary`,
   `monthlyShortages`, `openHandovers`). UI `HandoverStrip` per staff in CashView «تسليم الصندوق». Bell group `cash` after 20:00.
+- App update notice: pure `buildTag` + `watchForUpdates` in `utils/appUpdate.ts` compare the running `/assets/` files with the served `/` (5 s after start, on return to the
+  app, back online, every 10 min) → `UpdateBanner` (below the header, lock screen). Never reload without a tap; the tap flushes local data first.
 - `desktop/` — Electron shell that only loads the hosted URL.
 - Deploy: push to `main` → GitHub Action → `wrangler deploy`.
 

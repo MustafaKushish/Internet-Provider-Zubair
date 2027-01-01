@@ -8,6 +8,7 @@ import { DialogHost } from './components/ui/Dialogs';
 import { setupOverlayExitAnimations } from './components/ui/overlayExit';
 import './index.css';
 import { setupPwa } from './pwa';
+import { watchForUpdates } from './utils/appUpdate';
 import { initLocalDb } from './utils/localDb';
 import { requestTakeover, takeoverRequested, takeWindow, waitForWindow } from './utils/oneWindow';
 import { PREVIEW_MODE } from './sync/api';
@@ -27,6 +28,7 @@ const showApp = () => root.render(<><App /><DialogHost /></>);
 if (portal) {
   root.render(<React.Suspense fallback={null}><CustomerPortal id={portal.id} sig={portal.sig} /></React.Suspense>);
 } else {
+  watchForUpdates();
   // بيانات الجهاز تُحمَّل إلى الذاكرة أولاً، ثم يُعرض التطبيق
   const start = () => {
     let lost = false;
