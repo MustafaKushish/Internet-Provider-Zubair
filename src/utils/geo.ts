@@ -29,6 +29,13 @@ export function parseLatLng(text: string): LatLng | null {
 export const hasLocation = (x: { lat?: number; lng?: number }): x is { lat: number; lng: number } =>
   typeof x.lat === 'number' && typeof x.lng === 'number' && valid(x.lat, x.lng);
 
+/** المسافة المستقيمة بالكيلومتر (هافرسين) */
+export function distanceKm(a: LatLng, b: LatLng): number {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
 /** ملاحة من موقع الهاتف إلى الهدف */
 export const navigationUrl = (p: LatLng) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
 

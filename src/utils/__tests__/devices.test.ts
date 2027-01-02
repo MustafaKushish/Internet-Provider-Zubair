@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignDevice, demandByArea, deviceSummary, loanedDevicesOf, normalizeMac, sortLeads } from '../devices';
+import { assignDevice, deviceSummary, loanedDevicesOf, normalizeMac, sortLeads } from '../devices';
 import type { Device, Lead } from '../../types/isp';
 
 const dev = (id: string, over: Partial<Device> = {}): Device => ({ id, kind: 'router', model: 'TP-Link', status: 'stock', updatedAt: '', ...over });
@@ -24,9 +24,8 @@ describe('devices', () => {
 
 describe('leads', () => {
   const l = (id: string, over: Partial<Lead>): Lead => ({ id, name: id, phone: '', status: 'new', createdAt: '2026-11-01', ...over });
-  it('due appointments first, then new; demand by area counts open leads only', () => {
+  it('due appointments first, then new', () => {
     const list = [l('lost', { status: 'lost' }), l('new', {}), l('later', { status: 'scheduled', appointment: '2026-12-09' }), l('due', { status: 'scheduled', appointment: '2026-12-01' })];
     expect(sortLeads(list, '2026-12-01').map(x => x.id)).toEqual(['due', 'later', 'new', 'lost']);
-    expect(demandByArea([l('a', { area: 'حي الشهداء' }), l('b', { area: 'حي الشهداء' }), l('c', { area: 'الرينج', status: 'installed' })])).toEqual([{ area: 'حي الشهداء', count: 2 }]);
   });
 });

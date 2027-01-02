@@ -138,9 +138,13 @@ UI is **Arabic, RTL**. README, chat replies to the owner: **German**. Commit mes
   (clears everything except towers, providers, settings and staff).
 - Devices & leads: collections `devices` (stock / installed with `ownership` loan|sold / faulty) and `leads` (new → contacted →
   scheduled → installed | lost), all roles create/update, office deletes. Pure `utils/devices.ts` (summary, `assignDevice`,
-  `loanedDevicesOf`, `sortLeads`, `demandByArea`). Pages `DevicesView` (المزيد) and `LeadsView` (المشتركون group). Lead → «حوّل إلى
+  `loanedDevicesOf`, `sortLeads`). Pages `DevicesView` (المزيد) and `LeadsView` (المشتركون group). Lead → «حوّل إلى
   مشترك» opens `SubscriberModal` with `prefill` and marks the lead installed on save. Archiving warns about loaned devices; profile
   lists the subscriber's devices; bell group `lead` for appointments due. Both are in sync, undo, backups and restore.
+- Next tower («أين البرج القادم؟», `TowerPlanCard` in TowersView, office only): pure `utils/towerPlan.ts`. Ranking = only leads with
+  `Lead.noCoverage` (button «خارج التغطية», also closed ones; `isUncovered`) per written area (`areaDemand` merges spellings; «أقرب برج» is no area),
+  named as candidate from `MIN_UNCOVERED`. Calculator: `averageMargin`, `averageTowerCost` (last 3 **full** months, without `equipment`), `calcTower`;
+  build cost is never prefilled. Distance to a tower is information, not coverage. Map layer «المهتمون» (violet, filled = no coverage).
 - Map: `lat`/`lng` on `Subscriber` and `TowerPoint`, set via `LocationField` (GPS «موقعي الحالي» or pasted map link / coordinates,
   pure `utils/geo.ts` `parseLatLng`). Page `MapView` (tab `map`, all roles, lazy Leaflet + OSM tiles, circle markers coloured by
   status, ring = open ticket, red tower = down from tower monitoring; popups built with DOM, never HTML from data; «الطريق» link).
