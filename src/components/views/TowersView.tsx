@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { useEscapeKey } from '../ui/useEscapeKey';
-import { Expense, PaymentRecord, Subscriber, SystemSettings, TowerPoint } from '../../types/isp';
+import { Expense, Lead, PaymentRecord, Subscriber, SystemSettings, TowerPoint } from '../../types/isp';
 import { getTowerState, subscribeTowers } from '../../utils/towerMonitor';
 import { expensesByTower } from '../../utils/expenses';
 import { todayStr } from '../../utils/dates';
 import { dueLabel, dueTasks, taskLabel } from '../../utils/maintenance';
+import { TowerPlanCard } from '../TowerPlanCard';
 import { TowerMaintenanceModal } from '../TowerMaintenanceModal';
 import { formatCurrency } from '../../utils/storage';
 import { LOAD_WARN_PCT, towerHealth } from '../../utils/dashboardStats';
@@ -31,6 +32,10 @@ interface TowersViewProps {
   onShowSubscribers: (towerName: string) => void;
   /** مصاريف تشغيلية (للمكتب فقط) لحساب صافي كل برج */
   expenses?: Expense[];
+  /** المهتمون (للمكتب) لبطاقة «أين البرج القادم؟» */
+  leads: Lead[];
+  onOpenLeads: () => void;
+  onOpenMap: () => void;
   userName: string;
   /** حفظ خطة صيانة برج (للمكتب) */
   onSaveMaintenance: (tower: TowerPoint, label: string) => void;
@@ -63,6 +68,9 @@ export const TowersView: React.FC<TowersViewProps> = ({
   onMoveSubscribers,
   onShowSubscribers,
   expenses = [],
+  leads,
+  onOpenLeads,
+  onOpenMap,
   userName,
   onSaveMaintenance,
 }) => {
@@ -72,7 +80,8 @@ export const TowersView: React.FC<TowersViewProps> = ({
   const [sortKey, setSortKey] = useState<TowerSortKey>('subscribers');
   // التوفر (من سجل الخادم) والحمل (من سعة البرج)
   const outageLog = useTowerUptime(canEdit);
-  const health = useMemo(() => new Map(towerHealth(subscribers, towers, outageLog, Date.now()).map(h => [h.name, h])), [subscribers, towers, outageLog]);
+  const healthList = useMemo(() => towerHealth(subscribers, towers, outageLog, Date.now()), [subscribers, towers, outageLog]);
+  const health = useMemo(() => new Map(healthList.map(h => [h.name, h])), [healthList]);
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState<MoveDialogState | null>(null);
   const [moveTarget, setMoveTarget] = useState('');
@@ -399,6 +408,10 @@ export const TowersView: React.FC<TowersViewProps> = ({
         </p>
         )}
       </div>
+
+      {canEdit && showMoney && (
+        <TowerPlanCard leads={leads} subscribers={subscribers} towers={towers} expenses={expenses} health={healthList} money={money} onOpenLeads={onOpenLeads} onOpenMap={onOpenMap} />
+      )}
 
       {/* Delete / move dialog */}
       {dialog && (

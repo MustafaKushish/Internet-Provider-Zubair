@@ -47,14 +47,3 @@ export function sortLeads(leads: Lead[], today: string): Lead[] {
   };
   return [...leads].sort((a, b) => rank(a) - rank(b) || (a.appointment || '9').localeCompare(b.appointment || '9') || b.createdAt.localeCompare(a.createdAt));
 }
-
-/** الطلب حسب المنطقة: أين يستحق برج جديد؟ (المهتمون المفتوحون فقط) */
-export function demandByArea(leads: Lead[]): Array<{ area: string; count: number }> {
-  const m = new Map<string, number>();
-  for (const l of leads) {
-    if (!LEAD_OPEN.includes(l.status)) continue;
-    const a = (l.area || l.towerName || 'غير محدد').trim() || 'غير محدد';
-    m.set(a, (m.get(a) || 0) + 1);
-  }
-  return [...m].map(([area, count]) => ({ area, count })).sort((a, b) => b.count - a.count);
-}

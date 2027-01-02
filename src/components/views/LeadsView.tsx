@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarClock, MapPin, MessageSquare, Pencil, Phone, Trash2, UserPlus, UserRoundPlus } from 'lucide-react';
 import type { Lead, LeadStatus } from '../../types/isp';
-import { LEAD_OPEN, LEAD_STATUS_LABEL, demandByArea, sortLeads } from '../../utils/devices';
+import { LEAD_OPEN, LEAD_STATUS_LABEL, sortLeads } from '../../utils/devices';
+import { areaDemand, isUncovered } from '../../utils/towerPlan';
+import { hasLocation } from '../../utils/geo';
+import { LocationField } from '../LocationField';
 import { generateWhatsAppLink } from '../../utils/storage';
 import { todayStr, uid } from '../../utils/dates';
 import { useEscapeKey } from '../ui/useEscapeKey';
@@ -20,7 +23,8 @@ interface Props {
   onConvert: (lead: Lead) => void;
 }
 
-type Filter = 'open' | LeadStatus | 'all';
+type Filter = 'open' | LeadStatus | 'uncovered' | 'all';
+const matches = (l: Lead, f: Filter) => f === 'all' || (f === 'open' ? LEAD_OPEN.includes(l.status) : f === 'uncovered' ? isUncovered(l) : l.status === f);
 
 const STATUS_CLS: Record<LeadStatus, string> = {
   new: 'bg-cyan-500/15 text-cyan-100',
@@ -35,10 +39,9 @@ export const LeadsView: React.FC<Props> = ({ leads, towers, ispName, userName, c
   const [filter, setFilter] = useState<Filter>('open');
   const [edit, setEdit] = useState<Lead | 'new' | null>(null);
   const today = todayStr();
-  const list = useMemo(() => sortLeads(leads.filter(l =>
-    filter === 'all' ? true : filter === 'open' ? LEAD_OPEN.includes(l.status) : l.status === filter), today), [leads, filter, today]);
-  const demand = useMemo(() => demandByArea(leads).slice(0, 6), [leads]);
-  const count = (f: Filter) => leads.filter(l => f === 'all' || (f === 'open' ? LEAD_OPEN.includes(l.status) : l.status === f)).length;
+  const list = useMemo(() => sortLeads(leads.filter(l => matches(l, filter)), today), [leads, filter, today]);
+  const demand = useMemo(() => areaDemand(leads).areas, [leads]);
+  const count = (f: Filter) => leads.filter(l => matches(l, f)).length;
   const chip = (on: boolean) => `h-10 px-3 rounded-xl text-sm font-semibold cursor-pointer whitespace-nowrap ${on ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/50' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`;
   const setStatus = (l: Lead, status: LeadStatus) => onSave({ ...l, status, updatedAt: new Date().toISOString() }, `${l.name}: ${LEAD_STATUS_LABEL[status]}`);
 
@@ -57,9 +60,9 @@ export const LeadsView: React.FC<Props> = ({ leads, towers, ispName, userName, c
         </div>
         {demand.length > 0 && (
           <div className="rounded-xl bg-slate-950/50 border border-slate-700 p-3">
-            <p className="text-xs text-slate-400 mb-2 flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> أين يكثر الطلب (مهتمون لم يُركَّب لهم بعد)</p>
+            <p className="text-xs text-slate-400 mb-2 flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> أين يكثر الطلب (بانتظار الخدمة)</p>
             <div className="flex flex-wrap gap-2">
-              {demand.map(d => <span key={d.area} className="text-sm px-2.5 py-1 rounded-full bg-slate-800 text-slate-100">{d.area} <b className="text-cyan-200">{d.count}</b></span>)}
+              {[...demand].sort((a, b) => b.uncovered + b.covered - a.uncovered - a.covered).slice(0, 6).map(d => <span key={d.area} className="text-sm px-2.5 py-1 rounded-full bg-slate-800 text-slate-100">{d.area} <b className="text-cyan-200">{d.uncovered + d.covered}</b></span>)}
             </div>
           </div>
         )}
@@ -67,9 +70,9 @@ export const LeadsView: React.FC<Props> = ({ leads, towers, ispName, userName, c
 
       <div className="bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-3">
         <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {(['open', 'scheduled', 'installed', 'lost', 'all'] as Filter[]).map(f => (
+          {(['open', 'scheduled', 'uncovered', 'installed', 'lost', 'all'] as Filter[]).map(f => (
             <button key={f} type="button" onClick={() => setFilter(f)} className={chip(filter === f)} aria-pressed={filter === f}>
-              {f === 'open' ? 'قيد المتابعة' : f === 'all' ? 'الكل' : LEAD_STATUS_LABEL[f as LeadStatus]} ({count(f)})
+              {f === 'open' ? 'قيد المتابعة' : f === 'all' ? 'الكل' : f === 'uncovered' ? 'خارج التغطية' : LEAD_STATUS_LABEL[f as LeadStatus]} ({count(f)})
             </button>
           ))}
         </div>
@@ -85,6 +88,7 @@ export const LeadsView: React.FC<Props> = ({ leads, towers, ispName, userName, c
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-base font-semibold text-white flex-1 min-w-[10rem]">{l.name}</p>
                     <span className={`text-xs px-2 py-1 rounded-full ${STATUS_CLS[l.status]}`}>{LEAD_STATUS_LABEL[l.status]}</span>
+                    {isUncovered(l) && <span className="text-xs px-2 py-1 rounded-full bg-violet-500/15 text-violet-200">خارج التغطية</span>}
                     {l.appointment && LEAD_OPEN.includes(l.status) && (
                       <span className={`text-xs px-2 py-1 rounded-full flex items-center gap-1 ${due ? 'bg-amber-500/20 text-amber-100' : 'bg-slate-800 text-slate-300'}`}>
                         <CalendarClock className="w-3.5 h-3.5" /> <span dir="ltr">{l.appointment}</span>{due ? ' • اليوم' : ''}
@@ -106,6 +110,9 @@ export const LeadsView: React.FC<Props> = ({ leads, towers, ispName, userName, c
                     {LEAD_OPEN.includes(l.status) && (
                       <button type="button" onClick={() => setStatus(l, 'lost')} className="h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm text-slate-300 cursor-pointer">لم يكمل</button>
                     )}
+                    {LEAD_OPEN.includes(l.status) && !l.noCoverage && (
+                      <button type="button" onClick={() => onSave({ ...l, status: 'lost', noCoverage: true, updatedAt: new Date().toISOString() }, `${l.name}: خارج التغطية`)} className="h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm text-slate-300 cursor-pointer">خارج التغطية</button>
+                    )}
                     {!LEAD_OPEN.includes(l.status) && (
                       <button type="button" onClick={() => setStatus(l, 'contacted')} className="h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm text-slate-300 cursor-pointer">أعد للمتابعة</button>
                     )}
@@ -119,14 +126,14 @@ export const LeadsView: React.FC<Props> = ({ leads, towers, ispName, userName, c
         )}
       </div>
 
-      {edit && <LeadDialog lead={edit === 'new' ? null : edit} towers={towers} userName={userName} onClose={() => setEdit(null)} onSave={(l, label) => { onSave(l, label); setEdit(null); }} />}
+      {edit && <LeadDialog areas={demand.map(d => d.area)} lead={edit === 'new' ? null : edit} towers={towers} userName={userName} onClose={() => setEdit(null)} onSave={(l, label) => { onSave(l, label); setEdit(null); }} />}
     </div>
   );
 };
 
 const input = 'w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3 text-base text-white focus:outline-none focus:border-cyan-500';
 
-const LeadDialog: React.FC<{ lead: Lead | null; towers: string[]; userName: string; onClose: () => void; onSave: (l: Lead, label: string) => void }> = ({ lead, towers, userName, onClose, onSave }) => {
+const LeadDialog: React.FC<{ lead: Lead | null; towers: string[]; areas: string[]; userName: string; onClose: () => void; onSave: (l: Lead, label: string) => void }> = ({ lead, towers, areas, userName, onClose, onSave }) => {
   useEscapeKey(onClose);
   const [d, setD] = useState<Lead>(() => lead ?? { id: uid('lead'), name: '', phone: '', status: 'new', createdAt: todayStr(), createdBy: userName });
   const set = (p: Partial<Lead>) => setD(x => ({ ...x, ...p }));
@@ -143,7 +150,8 @@ const LeadDialog: React.FC<{ lead: Lead | null; towers: string[]; userName: stri
           <label className="block space-y-1"><span>الاسم</span><input value={d.name} onChange={e => set({ name: e.target.value })} className={input} /></label>
           <label className="block space-y-1"><span>الهاتف</span><input value={d.phone} onChange={e => set({ phone: e.target.value })} inputMode="tel" dir="ltr" className={input} /></label>
           <div className="grid grid-cols-2 gap-2">
-            <label className="block space-y-1"><span>المنطقة / الحي</span><input value={d.area || ''} onChange={e => set({ area: e.target.value })} className={input} /></label>
+            <label className="block space-y-1"><span>المنطقة / الحي</span><input value={d.area || ''} onChange={e => set({ area: e.target.value })} list="lead-areas" autoComplete="off" className={input} /></label>
+            <datalist id="lead-areas">{areas.map(a => <option key={a} value={a} />)}</datalist>
             <label className="block space-y-1"><span>أقرب برج</span>
               <select value={d.towerName || ''} onChange={e => set({ towerName: e.target.value || undefined })} className={input}>
                 <option value="">غير محدد</option>
@@ -156,6 +164,11 @@ const LeadDialog: React.FC<{ lead: Lead | null; towers: string[]; userName: stri
             <label className="block space-y-1"><span>كيف عرف بنا</span><input value={d.source || ''} onChange={e => set({ source: e.target.value })} placeholder="جار، فيسبوك، لافتة…" className={input} /></label>
           </div>
           <label className="block space-y-1"><span>ملاحظة</span><input value={d.note || ''} onChange={e => set({ note: e.target.value })} className={input} /></label>
+          <label className="flex items-start gap-3 rounded-xl bg-slate-950/50 border border-slate-700 p-3 cursor-pointer">
+            <input type="checkbox" checked={!!d.noCoverage} onChange={e => set({ noCoverage: e.target.checked || undefined })} className="w-5 h-5 mt-0.5 accent-cyan-500" />
+            <span><span className="block text-sm font-semibold text-white">تغطيتنا لا تصل إليه</span><span className="block text-xs text-slate-400">يُحسب في «أين البرج القادم؟» عند الأبراج.</span></span>
+          </label>
+          <LocationField value={hasLocation(d) ? { lat: d.lat, lng: d.lng } : null} onChange={p => set({ lat: p?.lat, lng: p?.lng })} />
           {lead && (
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(LEAD_STATUS_LABEL) as LeadStatus[]).map(s => (

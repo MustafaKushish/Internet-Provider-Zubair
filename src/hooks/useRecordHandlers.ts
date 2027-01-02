@@ -116,7 +116,7 @@ export function useRecordHandlers({ currentUser, beginUndo, setTickets, setDevic
     setLeads(prev => prev.filter(l => l.id !== id));
   };
   const handleConvertLead = (lead: Lead) => {
-    openNewSubscriber(lead, { name: lead.name, phone: lead.phone, towerName: lead.towerName, address: lead.area, notes: lead.note });
+    openNewSubscriber(lead, { name: lead.name, phone: lead.phone, towerName: lead.towerName, address: lead.area, notes: lead.note, lat: lead.lat, lng: lead.lng });
   };
 
 

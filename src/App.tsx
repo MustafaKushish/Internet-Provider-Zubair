@@ -1614,6 +1614,9 @@ export default function App() {
             subscribers={activeSubscribers}
             payments={canSeeMoney(currentUser.role) ? payments : []}
             expenses={canEditTowers ? expenses : []}
+            leads={leads}
+            onOpenLeads={() => setActiveTab('leads')}
+            onOpenMap={() => setActiveTab('map')}
             towers={towerPoints}
             settings={settings}
             canEdit={canEditTowers}
@@ -1644,7 +1647,7 @@ export default function App() {
         )}
 
         {safeActiveTab === 'map' && (
-          <MapView subscribers={subscribers} towers={towerPoints} tickets={tickets} onOpenProfile={(sub) => setProfileSubscriberId(sub.id)} />
+          <MapView subscribers={subscribers} towers={towerPoints} tickets={tickets} leads={leads} onOpenProfile={(sub) => setProfileSubscriberId(sub.id)} />
         )}
         {safeActiveTab === 'devices' && (
           <DevicesView

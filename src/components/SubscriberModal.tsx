@@ -134,6 +134,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
         if (prefill.towerName) setTowerName(prefill.towerName);
         if (prefill.address) setAddress(prefill.address);
         if (prefill.notes) setNotes(prefill.notes);
+        if (hasLocation(prefill)) setLoc({ lat: prefill.lat, lng: prefill.lng });
       }
     }
     // يُملأ النموذج عند الفتح فقط؛ تحديثات المزامنة لا تمسح ما يكتبه المستخدم

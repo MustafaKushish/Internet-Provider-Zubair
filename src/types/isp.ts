@@ -229,6 +229,7 @@ export interface Lead {
   towerName?: string;
   source?: string;
   status: LeadStatus;
+  noCoverage?: boolean;   // تغطيتنا لا تصل إليه: يُحسب في «أين البرج القادم؟» حتى لو أُغلق
   appointment?: string;   // YYYY-MM-DD
   note?: string;
   lat?: number;
