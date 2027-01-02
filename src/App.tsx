@@ -101,6 +101,7 @@ import { PayClaimsCard } from './components/PayClaimsCard';
 import { claimReceiptId, claimRoute, closeClaim, openClaims } from './utils/payClaims';
 import { mergeMaintenanceDone } from '../shared/maintenance';
 import { StorageWarning } from './components/StorageWarning';
+import { UpdateBanner } from './components/UpdateBanner';
 import { QuickSearch } from './components/QuickSearch';
 import { SubscriberProfile } from './components/SubscriberProfile';
 import { DataHealthPanel } from './components/DataHealthPanel';
@@ -1280,6 +1281,8 @@ export default function App() {
           if ('stars' in action) notify('تم تسجيل تقييم المشترك.', 'success');
         }}
       />
+
+      <UpdateBanner className="sticky top-[calc(env(safe-area-inset-top)+0.5rem)] lg:top-20 z-40 px-3 pt-2" />
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">

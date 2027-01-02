@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { UpdateBanner } from './UpdateBanner';
 import { PoweredBy } from './PoweredBy';
 import { ApiError, authApi, loginAndStore, setRemembered, setToken } from '../sync/api';
 import { StaffUser } from '../types/isp';
@@ -94,7 +95,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950 font-sans selection:bg-cyan-500 selection:text-white overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] bg-slate-950 font-sans selection:bg-cyan-500 selection:text-white overflow-y-auto">
       {/* Background Decorative Glow */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
         <div className="app-grid-bg" />
@@ -103,8 +104,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         <div className="absolute top-10 right-10 w-56 h-56 bg-sky-500/10 rounded-full blur-3xl float-slow-delayed"></div>
       </div>
 
-      <div className="animate-rise relative max-w-md w-full bg-slate-900/80 backdrop-blur-xl border border-slate-700/60 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-black/50 space-y-6">
+      <div className="animate-rise relative my-auto max-w-md w-full bg-slate-900/80 backdrop-blur-xl border border-slate-700/60 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-black/50 space-y-6">
         <div className="gradient-line absolute top-0 inset-x-8" aria-hidden="true" />
+        <UpdateBanner />
         {/* Brand & Security Header */}
         <div className="text-center space-y-2">
           <div className="logo-glow w-16 h-16 rounded-2xl bg-gradient-to-tr from-cyan-600 via-blue-600 to-indigo-600 mx-auto flex items-center justify-center ring-4 ring-slate-800">
